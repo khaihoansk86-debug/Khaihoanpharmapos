@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khai-hoan-pos-v32';
+const CACHE_NAME = 'khai-hoan-pos-v33';
 
 const CORE_ASSETS_TO_CACHE = [
     '/',

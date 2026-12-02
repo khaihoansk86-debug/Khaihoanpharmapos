@@ -90,4 +90,11 @@ describe('POS mode presentation rules', () => {
         expect(controller).toContain("paymentButton.dataset.checkoutWorkflow = 'return';");
         expect(controller).toContain("return: ['bg-rose-600', 'hover:bg-rose-700', 'shadow-rose-500/30']");
     });
+
+    test('finalizeProcessPayment re-syncs mode button label after restoring originalBtnHTML in finally', () => {
+        const fs = require('fs');
+        const controller = fs.readFileSync('js/features/pos/posController.js', 'utf8').replace(/\r\n/g, '\n');
+        const finallyBlock = controller.slice(controller.indexOf('} finally {', controller.indexOf('window.finalizeProcessPayment')));
+        expect(finallyBlock).toContain('btn.innerHTML = originalBtnHTML;\n        }\n        if (window.updatePOSModeUI) window.updatePOSModeUI();');
+    });
 });

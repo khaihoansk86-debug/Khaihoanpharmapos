@@ -2920,6 +2920,7 @@ window.finalizeProcessPayment = async () => {
             btn.disabled = false;
             btn.innerHTML = originalBtnHTML;
         }
+        if (window.updatePOSModeUI) window.updatePOSModeUI();
     }
 };
 
