@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
+import { pathToFileURL } from 'node:url';
 import { buildStockLimitSuggestion } from '../js/features/products/productStockLimitRules.js';
+import { getProductDescriptionFlags } from '../js/features/pos/posProductSearchRules.js';
 import { unitIdentity } from '../js/core/unitCatalog.js';
 
 const PAGE_SIZE = 1000;
@@ -27,10 +29,11 @@ function categoryName(product) {
     return String(product.product_categories?.name || '').trim();
 }
 
-function isPhysicalActiveSku(product) {
+export function isPhysicalActiveSku(product) {
     const code = String(product.product_code || '').toUpperCase();
     return product.is_active !== false
         && product.is_direct_sale !== false
+        && getProductDescriptionFlags(product).is_dose_retail !== true
         && !code.startsWith('PARENT_')
         && !code.startsWith('CB')
         && !categoryName(product).toLocaleLowerCase('vi-VN').includes('combo');
@@ -213,7 +216,9 @@ async function main() {
     console.log(JSON.stringify(result, null, 2));
 }
 
-main().catch(error => {
-    console.error(JSON.stringify({ error: error.message }, null, 2));
-    process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    main().catch(error => {
+        console.error(JSON.stringify({ error: error.message }, null, 2));
+        process.exitCode = 1;
+    });
+}

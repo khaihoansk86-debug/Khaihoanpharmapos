@@ -62,7 +62,7 @@ describe('POS product search mode rules', () => {
     });
 
     test('controller applies the same guard to search, barcode, quick search, and cart entry', () => {
-        const controller = fs.readFileSync('js/features/pos/posController.js', 'utf8');
+        const controller = fs.readFileSync('js/features/pos/posController.js', 'utf8').replace(/\r\n/g, '\n');
         expect(controller).toContain("import {\n    getProductDescriptionFlags,");
         expect(controller).toContain('if (!isCurrentPOSProductAllowed(p)) return false;');
         expect(controller).toContain('if (!isCurrentPOSProductAllowed(product)) return false;');

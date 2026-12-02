@@ -120,12 +120,21 @@ export function buildStockLimitSuggestion(historyRows = [], options = {}) {
     const historyDays = firstDate && observationEndDate
         ? dayDistanceInclusive(firstDate, observationEndDate)
         : 0;
+    // Demand statistics remain useful even when history is too sparse to
+    // authorize writing limits. Later returns must reduce the net period.
+    const dailyTotals = new Map();
+    rows.forEach(row => {
+        dailyTotals.set(row.dateKey, (dailyTotals.get(row.dateKey) || 0) + row.quantity);
+    });
+    const totalNetQuantity = [...dailyTotals.values()]
+        .reduce((sum, quantity) => sum + quantity, 0);
+    const averageDailyDemand = historyDays > 0 ? totalNetQuantity / historyDays : 0;
     const metrics = {
         historyDays,
         salesDays: salesDays.size,
         positiveSaleLines: positiveRows.length,
-        totalNetQuantity: 0,
-        averageDailyDemand: 0,
+        totalNetQuantity,
+        averageDailyDemand,
         firstSaleDate: firstDate,
         lastSaleDate: lastDate,
         observationEndDate,
@@ -151,19 +160,6 @@ export function buildStockLimitSuggestion(historyRows = [], options = {}) {
     ) {
         return { eligible: false, reason: reason(), metrics };
     }
-
-    const dailyTotals = new Map();
-    rows.forEach(row => {
-        dailyTotals.set(row.dateKey, (dailyTotals.get(row.dateKey) || 0) + row.quantity);
-    });
-    // Returns may be recorded on a later day than the sale. Sum the net
-    // period demand first so those returns reduce the suggestion regardless
-    // of their posting date; clamping each day separately would overstate it.
-    const totalNetQuantity = [...dailyTotals.values()]
-        .reduce((sum, quantity) => sum + quantity, 0);
-    const averageDailyDemand = totalNetQuantity / historyDays;
-    metrics.totalNetQuantity = totalNetQuantity;
-    metrics.averageDailyDemand = averageDailyDemand;
 
     if (!(averageDailyDemand > 0)) {
         return { eligible: false, reason: reason(), metrics };
