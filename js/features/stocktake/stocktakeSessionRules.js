@@ -54,11 +54,13 @@ export function buildStocktakeDraft({
     auditDate = '',
     reason = 'stocktake',
     note = '',
+    mode = null,
+    selectedProductIds = null,
     groupedProducts = [],
     activityLogs = [],
     timestamp = Date.now()
 } = {}) {
-    return {
+    const draft = {
         version: STOCKTAKE_DRAFT_VERSION,
         timestamp: toNumber(timestamp, Date.now()),
         docCode: String(docCode || '').trim(),
@@ -80,6 +82,11 @@ export function buildStocktakeDraft({
         })),
         activityLogs: (Array.isArray(activityLogs) ? activityLogs : []).slice(0, 200)
     };
+    if (mode) draft.mode = String(mode);
+    if (Array.isArray(selectedProductIds)) {
+        draft.selectedProductIds = [...new Set(selectedProductIds.map(String).filter(Boolean))];
+    }
+    return draft;
 }
 
 export function chooseNewestStocktakeDraft(...drafts) {

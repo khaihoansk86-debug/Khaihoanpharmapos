@@ -18,12 +18,31 @@ import {
     saveLocalStocktakeDraft,
     saveRemoteStocktakeDraft
 } from './stocktakeDraftService.js';
+import {
+    STOCKTAKE_MODES,
+    findBestMatchingCatalogProduct,
+    formatQuickAddOptionLabel,
+    formatVietnamDateKey,
+    getActiveStocktakeProducts,
+    normalizeStocktakeMode,
+    resolveZaloAuditSnapshotProducts
+} from './stocktakeModeRules.js';
 
 const els = {
     auditDocCode: document.getElementById('auditDocCode'),
     auditDateInput: document.getElementById('auditDateInput'),
     auditReasonSelect: document.getElementById('auditReasonSelect'),
     auditNoteInput: document.getElementById('auditNoteInput'),
+    modeByProductBtn: document.getElementById('modeByProductBtn'),
+    modeFullBtn: document.getElementById('modeFullBtn'),
+    byProductToolbar: document.getElementById('byProductToolbar'),
+    byProductQuickActions: document.getElementById('byProductQuickActions'),
+    quickAddProductInput: document.getElementById('quickAddProductInput'),
+    quickAddProductDatalist: document.getElementById('quickAddProductDatalist'),
+    btnQuickAddProduct: document.getElementById('btnQuickAddProduct'),
+    btnLoadZaloAuditList: document.getElementById('btnLoadZaloAuditList'),
+    btnClearSelectedProducts: document.getElementById('btnClearSelectedProducts'),
+    zaloSnapshotHint: document.getElementById('zaloSnapshotHint'),
     auditCardsContainer: document.getElementById('auditCardsContainer'),
     auditLinesCount: document.getElementById('auditLinesCount'),
     auditProductSearch: document.getElementById('auditProductSearch'),
@@ -64,7 +83,10 @@ const els = {
     stocktakeToast: document.getElementById('stocktakeToast')
 };
 
+let allCatalogProducts = [];
 let groupedProducts = [];
+let currentMode = STOCKTAKE_MODES.BY_PRODUCT;
+let selectedProductIds = [];
 let currentFilter = 'all';
 let activityLogs = [];
 let visibleProductLimit = 40;
@@ -124,6 +146,8 @@ function buildCurrentDraft() {
         auditDate: els.auditDateInput.value,
         reason: els.auditReasonSelect.value,
         note: els.auditNoteInput.value,
+        mode: currentMode,
+        selectedProductIds,
         groupedProducts,
         activityLogs
     });
@@ -311,7 +335,15 @@ function renderLines() {
         : `Đang hiện ${visibleBatchCount}/${filteredBatchCount} lô`;
 
     if (!visible.length) {
-        els.auditCardsContainer.innerHTML = `
+        const isEmptyByProduct = currentMode === STOCKTAKE_MODES.BY_PRODUCT && groupedProducts.length === 0;
+        els.auditCardsContainer.innerHTML = isEmptyByProduct
+            ? `
+            <div class="py-12 px-4 text-center text-slate-500 font-semibold w-full">
+                <i class="fa-solid fa-boxes-stacked text-4xl mb-3 block text-violet-300 dark:text-violet-700" aria-hidden="true"></i>
+                <p class="text-slate-700 dark:text-slate-200 font-bold">Chưa có sản phẩm nào trong phiếu kiểm lẻ.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Gõ tên/mã thuốc ở ô phía trên rồi bấm Enter, bấm <strong>Nạp list kiểm Zalo hôm nay</strong>, hoặc chuyển sang <strong>Tổng kiểm toàn bộ</strong>.</p>
+            </div>`
+            : `
             <div class="py-12 text-center text-slate-500 font-semibold w-full">
                 <i class="fa-solid fa-magnifying-glass text-3xl mb-3 block text-slate-300" aria-hidden="true"></i>
                 Không tìm thấy lô hàng phù hợp. Hãy đổi bộ lọc hoặc từ khóa.
@@ -379,8 +411,9 @@ function renderLines() {
                     </div>
                 </div>
                 <div class="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">${batchesHtml}</div>
-                <div class="p-3 bg-slate-50 dark:bg-slate-800/20 border-t border-slate-100 dark:border-slate-800 flex justify-center">
+                <div class="p-3 bg-slate-50 dark:bg-slate-800/20 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-center gap-2">
                     <button type="button" data-action="add-batch" data-product-id="${productId}" class="touch-action min-h-11 px-4 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-sm font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"><i class="fa-solid fa-plus mr-1.5" aria-hidden="true"></i>Thêm lô thực tế</button>
+                    ${currentMode === STOCKTAKE_MODES.BY_PRODUCT ? `<button type="button" data-action="remove-product" data-product-id="${productId}" class="touch-action min-h-11 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 text-sm font-bold transition-colors"><i class="fa-solid fa-xmark mr-1.5" aria-hidden="true"></i>Bỏ khỏi phiếu</button>` : ''}
                 </div>
             </div>`;
     }).join('');
@@ -520,13 +553,22 @@ async function restoreDraftIfAvailable() {
         return;
     }
 
-    groupedProducts = applyStocktakeDraft(groupedProducts, draft);
+    allCatalogProducts = applyStocktakeDraft(allCatalogProducts, draft);
+    if (draft.mode) {
+        currentMode = normalizeStocktakeMode(draft.mode);
+        selectedProductIds = Array.isArray(draft.selectedProductIds) ? draft.selectedProductIds.map(String) : [];
+    } else {
+        currentMode = STOCKTAKE_MODES.FULL;
+        selectedProductIds = [];
+    }
+    syncActiveGroupedProducts();
     els.auditDocCode.value = draft.docCode || els.auditDocCode.value;
     els.auditDateInput.value = draft.auditDate || els.auditDateInput.value;
     els.auditReasonSelect.value = ['stocktake', 'correction', 'other'].includes(draft.reason) ? draft.reason : 'stocktake';
     els.auditNoteInput.value = draft.note || '';
     activityLogs = Array.isArray(draft.activityLogs) ? draft.activityLogs : [];
     hasDraftChanges = true;
+    updateModeUI();
     renderLines();
     renderActivityLogs();
     setDraftStatus('Đã phục hồi phiếu nháp', 'saved');
@@ -636,9 +678,179 @@ async function submitAuditDocument() {
     }
 }
 
+function syncActiveGroupedProducts() {
+    groupedProducts = getActiveStocktakeProducts(allCatalogProducts, {
+        mode: currentMode,
+        selectedProductIds
+    });
+}
+
+function updateModeUI() {
+    const isByProduct = currentMode === STOCKTAKE_MODES.BY_PRODUCT;
+    document.querySelectorAll('.stocktake-mode-btn').forEach(button => {
+        const active = button.dataset.stocktakeMode === currentMode;
+        button.setAttribute('aria-pressed', String(active));
+        button.classList.toggle('bg-violet-600', active);
+        button.classList.toggle('text-white', active);
+        button.classList.toggle('font-black', active);
+        button.classList.toggle('shadow-sm', active);
+        button.classList.toggle('text-slate-600', !active);
+        button.classList.toggle('dark:text-slate-300', !active);
+        button.classList.toggle('font-bold', !active);
+    });
+    els.byProductToolbar?.classList.toggle('hidden', !isByProduct);
+    els.byProductQuickActions?.classList.toggle('hidden', !isByProduct);
+    els.btnClearSelectedProducts?.classList.toggle('hidden', !isByProduct || selectedProductIds.length === 0);
+}
+
+function setStocktakeMode(mode, { persist = true } = {}) {
+    currentMode = normalizeStocktakeMode(mode);
+    visibleProductLimit = 40;
+    syncActiveGroupedProducts();
+    updateModeUI();
+    renderLines();
+    if (persist) scheduleDraftSave();
+}
+
+function populateQuickAddDatalist() {
+    if (!els.quickAddProductDatalist) return;
+    els.quickAddProductDatalist.innerHTML = allCatalogProducts
+        .map(product => `<option value="${escapeHTML(formatQuickAddOptionLabel(product))}"></option>`)
+        .join('');
+}
+
+function addProductToByProductList(product) {
+    if (!product) return false;
+    const key = String(product.productId);
+    const alreadyExists = selectedProductIds.includes(key);
+    if (!alreadyExists) {
+        selectedProductIds = [key, ...selectedProductIds];
+    }
+    if (currentMode !== STOCKTAKE_MODES.BY_PRODUCT) {
+        currentMode = STOCKTAKE_MODES.BY_PRODUCT;
+    }
+    syncActiveGroupedProducts();
+    updateModeUI();
+    renderLines();
+    scheduleDraftSave();
+    requestAnimationFrame(() => {
+        const firstInput = document.querySelector(`.product-card[data-product-id="${CSS.escape(key)}"] .audit-row-input`);
+        if (firstInput) {
+            firstInput.focus();
+            firstInput.select();
+            firstInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    });
+    return !alreadyExists;
+}
+
+function handleQuickAddProduct() {
+    const query = els.quickAddProductInput?.value || '';
+    if (!query.trim()) {
+        els.quickAddProductInput?.focus();
+        return;
+    }
+    const matched = findBestMatchingCatalogProduct(allCatalogProducts, query, selectedProductIds);
+    if (!matched) {
+        showToast('Không tìm thấy sản phẩm có tồn kho phù hợp trong danh mục.', 'error');
+        return;
+    }
+    const added = addProductToByProductList(matched);
+    if (els.quickAddProductInput) els.quickAddProductInput.value = '';
+    showToast(
+        added
+            ? `Đã thêm "${matched.productName}" vào phiếu kiểm.`
+            : `"${matched.productName}" đã có trong phiếu kiểm.`,
+        added ? 'success' : 'info'
+    );
+}
+
+function handleRemoveSelectedProduct(productId) {
+    const key = String(productId || '');
+    selectedProductIds = selectedProductIds.filter(id => id !== key);
+    syncActiveGroupedProducts();
+    updateModeUI();
+    renderLines();
+    scheduleDraftSave();
+}
+
+function handleClearSelectedProducts() {
+    if (!selectedProductIds.length) return;
+    if (!confirm('Bỏ toàn bộ sản phẩm khỏi phiếu kiểm lẻ hiện tại?')) return;
+    selectedProductIds = [];
+    syncActiveGroupedProducts();
+    updateModeUI();
+    renderLines();
+    scheduleDraftSave();
+}
+
+async function handleLoadZaloAuditList() {
+    if (!supabaseClient) {
+        showToast('Chưa kết nối được máy chủ dữ liệu.', 'error');
+        return;
+    }
+    const btn = els.btnLoadZaloAuditList;
+    const originalHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin" aria-hidden="true"></i><span>Đang tải list Zalo...</span>';
+    }
+    try {
+        const todayKey = formatVietnamDateKey(new Date());
+        const { data, error } = await supabaseClient.rpc('get_zalo_inventory_audit_snapshot', {
+            p_date_key: todayKey
+        });
+        if (error) throw error;
+
+        const snapshot = Array.isArray(data) ? data[0] : data;
+        const tasks = Array.isArray(snapshot?.tasks) ? snapshot.tasks : [];
+        if (!snapshot || tasks.length === 0) {
+            showToast(`Hôm nay (${todayKey}) chưa có danh sách kiểm kê Zalo nào được gửi.`, 'info');
+            return;
+        }
+
+        const { matchedIds, missingTasks } = resolveZaloAuditSnapshotProducts(allCatalogProducts, tasks);
+        if (matchedIds.length === 0) {
+            showToast('Danh sách Zalo hôm nay không khớp sản phẩm nào đang còn tồn trong kho.', 'error');
+            return;
+        }
+
+        currentMode = STOCKTAKE_MODES.BY_PRODUCT;
+        const merged = [...matchedIds, ...selectedProductIds.filter(id => !matchedIds.includes(id))];
+        selectedProductIds = merged;
+        if (!els.auditNoteInput.value.trim()) {
+            const dateLabel = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+            els.auditNoteInput.value = `Kiểm kê theo danh sách Zalo · ${dateLabel}`;
+        }
+        syncActiveGroupedProducts();
+        updateModeUI();
+        renderLines();
+        scheduleDraftSave();
+
+        if (els.zaloSnapshotHint) {
+            const extra = missingTasks.length ? ` (${missingTasks.length} mã hết tồn/không còn trong kho)` : '';
+            els.zaloSnapshotHint.textContent = `Đã nạp ${matchedIds.length}/${tasks.length} sản phẩm từ danh sách Zalo ngày ${todayKey}${extra}.`;
+        }
+        showToast(`Đã nạp ${matchedIds.length} sản phẩm từ list kiểm kê Zalo hôm nay!`, 'success');
+    } catch (error) {
+        console.error('Lỗi tải danh sách kiểm kê Zalo:', error);
+        const msg = String(error?.message || '');
+        if (msg.includes('get_zalo_inventory_audit_snapshot') || error?.code === 'PGRST202') {
+            showToast('Chưa chạy migration 107 trên Supabase để mở RPC đọc list Zalo.', 'error');
+        } else {
+            showToast(`Không tải được list Zalo hôm nay: ${msg || 'Lỗi kết nối'}`, 'error');
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+}
+
 async function loadInventoryData() {
     const products = await fetchInventoryProducts();
-    groupedProducts = (products || [])
+    allCatalogProducts = (products || [])
         .filter(product => !String(product.categories?.name || '').toLocaleLowerCase('vi').includes('combo'))
         .sort((left, right) => String(left.name || '').localeCompare(String(right.name || ''), 'vi'))
         .map(product => {
@@ -665,6 +877,7 @@ async function loadInventoryData() {
                 productId: product.id,
                 productName: product.name,
                 productCode: product.product_code,
+                barcode: product.barcode || '',
                 isDoseCut: isDoseIngredientProduct(product),
                 isEcommerce: isEcommerceProduct(product),
                 baseUnit,
@@ -672,6 +885,9 @@ async function loadInventoryData() {
             };
         })
         .filter(product => product.batches.length > 0);
+    populateQuickAddDatalist();
+    syncActiveGroupedProducts();
+    updateModeUI();
     renderLines();
 }
 
@@ -680,6 +896,15 @@ function handleQueryParameters() {
     const productId = params.get('productId');
     const batchId = params.get('batchId');
     if (!productId || !batchId) return;
+    if (currentMode === STOCKTAKE_MODES.BY_PRODUCT && !selectedProductIds.includes(String(productId))) {
+        const exists = allCatalogProducts.some(item => String(item.productId) === String(productId));
+        if (exists) {
+            selectedProductIds = [String(productId), ...selectedProductIds];
+            syncActiveGroupedProducts();
+            updateModeUI();
+            renderLines();
+        }
+    }
     requestAnimationFrame(() => {
         const input = document.querySelector(`.audit-row-input[data-batch-id="${CSS.escape(batchId)}"]`);
         const batchRow = input?.closest('.batch-item');
@@ -720,6 +945,21 @@ function bindEvents() {
     els.closeLogDrawerBtn.addEventListener('click', () => toggleLogDrawer(false));
     els.activityLogOverlay.addEventListener('click', () => toggleLogDrawer(false));
 
+    document.querySelectorAll('.stocktake-mode-btn').forEach(button => {
+        button.addEventListener('click', () => {
+            setStocktakeMode(button.dataset.stocktakeMode);
+        });
+    });
+    els.btnQuickAddProduct?.addEventListener('click', handleQuickAddProduct);
+    els.quickAddProductInput?.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            handleQuickAddProduct();
+        }
+    });
+    els.btnLoadZaloAuditList?.addEventListener('click', handleLoadZaloAuditList);
+    els.btnClearSelectedProducts?.addEventListener('click', handleClearSelectedProducts);
+
     document.querySelectorAll('.filter-btn').forEach(button => {
         button.addEventListener('click', () => {
             currentFilter = button.dataset.filter;
@@ -754,6 +994,8 @@ function bindEvents() {
         if (addButton) handleAddBatch(addButton.dataset.productId);
         const removeButton = event.target.closest('[data-action="remove-new-batch"]');
         if (removeButton) handleRemoveNewBatch(removeButton.dataset.productId, removeButton.dataset.batchId);
+        const removeProductButton = event.target.closest('[data-action="remove-product"]');
+        if (removeProductButton) handleRemoveSelectedProduct(removeProductButton.dataset.productId);
     });
 
     els.auditCardsContainer.addEventListener('change', event => {
