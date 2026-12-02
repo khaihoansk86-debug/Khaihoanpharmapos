@@ -66,7 +66,7 @@ const products = [
 
 const corsHeaders = {
     'access-control-allow-origin': BASE_URL,
-    'access-control-allow-headers': 'authorization, apikey, content-profile, content-type, prefer, x-client-info, x-supabase-api-version',
+    'access-control-allow-headers': 'accept-profile, authorization, apikey, content-profile, content-type, prefer, x-client-info, x-supabase-api-version',
     'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'content-profile': 'public'
 };
@@ -84,6 +84,7 @@ try {
         args: ['--no-sandbox', '--disable-setuid-sandbox']
     });
     const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -100,6 +101,26 @@ try {
                 contentType: 'application/json',
                 headers: corsHeaders,
                 body: JSON.stringify([{ id: 'e2e-admin', name: 'Admin E2E', username: 'admin', role: 'admin', status: 'active', permissions: [] }])
+            });
+            return;
+        }
+        if (url.includes('/rest/v1/rpc/get_zalo_inventory_audit_snapshot')) {
+            request.respond({
+                status: 200,
+                contentType: 'application/json',
+                headers: corsHeaders,
+                body: JSON.stringify([{
+                    id: 'zalo-snap-1',
+                    date_key: '2026-12-02',
+                    sent_at: '2026-12-02T04:30:00.000Z',
+                    due_at: '2026-12-02T06:30:00.000Z',
+                    metadata: { sessionNumber: 3, targetSessions: 15 },
+                    tasks: [
+                        { product_id: '11111111-1111-4111-8111-111111111111', product_code: 'HAPA650', product_name: 'Hapacol 650' },
+                        { product_id: 'old-id-fallback', product_code: 'MASK01', product_name: 'Khẩu trang' },
+                        { product_id: '13333333-3333-4333-8333-333333333333', product_code: 'ZERO01', product_name: 'Sản phẩm hết tồn' }
+                    ]
+                }])
             });
             return;
         }
@@ -136,12 +157,32 @@ try {
     }, SUPABASE_AUTH_STORAGE_KEY, createE2EAuthSession(), products);
 
     await page.goto(`${BASE_URL}/pages/stocktake.html`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.audit-row-input', { visible: true });
     await page.waitForFunction(() => document.body.dataset.stocktakeReady === 'true');
-    assert.equal(await page.$$eval('.audit-row-input', inputs => inputs.length), 2, 'Only positive-stock batches should be displayed.');
+    // Default mode is "Kiểm theo sản phẩm" (empty until items added or Zalo list loaded)
+    assert.equal(await page.$eval('#modeByProductBtn', el => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$$eval('.audit-row-input', inputs => inputs.length), 0, 'By-product mode should start empty.');
+
+    // 1. Test one-click Zalo daily audit list loader
+    await page.click('#btnLoadZaloAuditList');
+    await page.waitForSelector('.audit-row-input', { visible: true, timeout: 10000 });
+    assert.equal(await page.$$eval('.audit-row-input', inputs => inputs.length), 2, 'Zalo loader should load only positive-stock matched products.');
     assert.equal(await page.$eval('#logProgressText', element => element.textContent.trim()), '0 / 2 lô đã kiểm');
-    assert.deepEqual(await page.$$eval('.audit-row-input', inputs => inputs.map(input => input.value)), ['', '']);
+    assert.match(await page.$eval('#auditNoteInput', el => el.value), /Kiểm kê theo danh sách Zalo/);
     assert.equal(await page.$eval('body', body => body.dataset.stocktakeXss), undefined, 'Product names must not execute HTML.');
+
+    // 2. Test removing a product and re-adding via quick-add input + Enter
+    await page.click('[data-action="remove-product"][data-product-id="12222222-2222-4222-8222-222222222222"]');
+    assert.equal(await page.$$eval('.audit-row-input', inputs => inputs.length), 1, 'Removing product should leave 1 row.');
+    await page.type('#quickAddProductInput', 'MASK01');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.audit-row-input').length === 2);
+
+    // 3. Test switching to Full mode and back to By-product mode
+    await page.click('#modeFullBtn');
+    assert.equal(await page.$eval('#modeFullBtn', el => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$eval('#byProductToolbar', el => el.classList.contains('hidden')), true);
+    assert.equal(await page.$$eval('.audit-row-input', inputs => inputs.length), 2, 'Full mode displays all positive-stock batches.');
+    assert.deepEqual(await page.$$eval('.audit-row-input', inputs => inputs.map(input => input.value)), ['', '']);
 
     const firstInput = (await page.$$('.audit-row-input'))[0];
     await firstInput.type('10');
@@ -178,6 +219,7 @@ try {
     await page.click('#cancelCompleteAuditBtn');
 
     await page.setViewport({ width: 375, height: 812, deviceScaleFactor: 1 });
+    await delay(150);
     const mobile = await page.evaluate(() => ({
         viewportWidth: window.innerWidth,
         documentWidth: document.documentElement.scrollWidth,
@@ -191,6 +233,8 @@ try {
     assert.ok(mobile.documentWidth <= mobile.viewportWidth + 1, `Stocktake mobile overflow: ${mobile.documentWidth} > ${mobile.viewportWidth}`);
     assert.ok(mobile.finishHeight >= 44 && mobile.saveHeight >= 44, 'Primary mobile controls must be at least 44px high.');
     assert.deepEqual(mobile.undersizedControls, [], `Undersized touch controls: ${JSON.stringify(mobile.undersizedControls)}`);
+    await page.evaluate(() => document.getElementById('openLogDrawerBtn')?.scrollIntoView({ block: 'center' }));
+    await delay(100);
     await page.click('#openLogDrawerBtn');
     await page.waitForFunction(() => {
         const drawer = document.getElementById('activityLogDrawer');
@@ -199,7 +243,7 @@ try {
         return drawer && !drawer.classList.contains('translate-x-full')
             && rect.left >= 0 && rect.right <= window.innerWidth + 1
             && closeButton?.offsetParent !== null;
-    });
+    }, { timeout: 10000 });
     await page.click('#closeLogDrawerBtn');
 
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -223,6 +267,8 @@ try {
     await page.click('#discardDraftBtn');
     await page.waitForFunction(() => document.getElementById('restoreDraftModal').classList.contains('hidden'));
     await page.waitForFunction(() => document.body.dataset.stocktakeReady === 'true');
+    await page.click('#modeFullBtn');
+    await page.waitForSelector('.audit-row-input', { visible: true });
     await page.click('#submitAuditDocBtn');
     await page.waitForSelector('#completeAuditModal:not(.hidden)', { visible: true });
     assert.equal(await page.$eval('#pendingAuditWarning', element => element.classList.contains('hidden')), false);
