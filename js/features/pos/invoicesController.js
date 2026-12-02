@@ -1318,6 +1318,13 @@ function buildShiftCloseDescriptions({ baseDescription, cashAmount, bankAmount, 
     };
 }
 
+function setStandardCashbookFieldsVisible() {
+    document.getElementById('cbStandardFields')?.classList.remove('hidden');
+    document.getElementById('cbShiftCloseFields')?.classList.add('hidden');
+    document.getElementById('cbAmount')?.setAttribute('required', 'true');
+    document.getElementById('cbCashAmount')?.removeAttribute('required');
+}
+
 function openCashbookModal(type) {
     modalType = type;
     const modal = document.getElementById('cashbookModal');
@@ -1332,8 +1339,12 @@ function openCashbookModal(type) {
     const categories = type === 'income' ? ['Thu kết ca', 'Thu khác'] : EXPENSE_CATEGORIES;
     categorySelect.innerHTML = categories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
     if (type !== 'income') {
+        incomeMode = 'other';
         incomeModeGroup?.classList.add('hidden');
         document.getElementById('shiftIncomeGroup')?.classList.add('hidden');
+        setStandardCashbookFieldsVisible();
+        realtimePosSuggestion = null;
+        updateRealtimeDifferencePreview();
         categorySelect.disabled = false;
     }
 
@@ -1369,6 +1380,7 @@ function closeCashbookModal() {
     const form = document.getElementById('cashbookForm');
     if (modal) modal.classList.add('hidden');
     if (form) form.reset();
+    setStandardCashbookFieldsVisible();
     realtimePosSuggestion = null;
     updateRealtimeDifferencePreview();
 }
