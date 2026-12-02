@@ -1,0 +1,113 @@
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const check = body => { execFileSync(process.execPath, ['--input-type=module', '-e', body], { cwd: process.cwd(), stdio: 'pipe' }); };
+
+test('reconciliation handles cancellations, duplicate shops, platform isolation, missing sync, removed rows and late Notion matches', () => check(`
+    import assert from 'node:assert/strict';
+    import {reconcileEcommerceReturns as run, filterReconciliationRows as filter} from './js/features/pos/ecommerceReconciliationRules.js';
+    const source = {id:'n1',tracking_code:'spx 01',shop:'shop',order_code:'order1'};
+    const receipt = {id:'r1',tracking_code:'SPX-01',ecommerce_platform:'Shopee',status:'completed',return_code:'ECR1'};
+    const state = {sources:[source],receipts:[receipt],sync:{last_success_at:'2026-10-17T00:00:00Z'}};
+    const before = structuredClone(state);
+    assert.equal(run(state)[0].status,'matched');
+    assert.deepEqual(state,before);
+    assert.equal(run({...state,receipts:[{...receipt,status:'cancelled'}]})[0].status,'missing_receipt');
+    assert.equal(run({...state,receipts:[{...receipt,ecommerce_platform:'Lazada'}]})[0].status,'missing_receipt');
+    assert.deepEqual(run({...state,sources:[source,{...source,id:'n2',shop:'other'}]}).map(r=>r.status),['review','review']);
+    assert.equal(run({...state,receipts:[receipt,{...receipt,id:'r2'}]})[0].status,'review');
+    assert.equal(run({...state,sources:[{...source,source_missing:true}]} )[0].status,'review');
+    assert.equal(run({sources:[{...source,tracking_code:''}]} )[0].status,'review');
+    assert.equal(run({sources:[{...source,marketplace_status:'Yêu cầu bị huỷ'}]} )[0].status,'review');
+    assert.equal(run({sources:[{...source,marketplace_status:'Đã hoàn tiền cho Người mua'}]} )[0].status,'missing_receipt');
+    assert.equal(run({...state,sources:[]})[0].status,'missing_source');
+    assert.equal(run({receipts:[receipt]})[0].status,'review');
+    assert.equal(run({receipts:[{...receipt,status:'cancelled'}]}).length,0);
+    const note={id:'event',sequence:1,case_key:'pos:r1',status:'contacted'};
+    assert.equal(run({...state,events:[note]})[0].followup.id,'event');
+    assert.equal(filter(run(state)).length,0);
+    assert.equal(filter(run(state),{status:'',search:' ecr1 ',shop:'shop'}).length,1);
+    assert.equal(filter(run(state),{status:'',search:'other'}).length,0);
+`));
+
+const notionSetup = `
+    import assert from 'node:assert/strict';
+    import {parseNotionReturn,readNotionReturns,syncNotionReturns} from './server/notionReturnSync.js';
+    const types={'Mã đơn hàng':'title','Mã vận đơn':'rich_text','Profile':'rich_text','Trạng thái Shopee':'rich_text',
+        'Vận chuyển chiều giao hàng':'rich_text','Xử lý':'select','Phát hiện lúc':'date','Cập nhật lúc':'date'};
+    const properties=Object.fromEntries(Object.entries(types).map(([k,type])=>[k,{type,[type]:type==='select'?null:type==='date'?null:[{plain_text:k}]}]));
+    const page={id:'11111111-1111-4111-8111-111111111111',properties};
+    const schema={properties};
+    const ok=data=>({ok:true,json:async()=>data});
+`;
+test('Notion parser validates schema and scans all pages without exposing a partial result', () => check(notionSetup + `
+    assert.equal(parseNotionReturn(page).tracking_code,'Mã vận đơn');
+    assert.equal(parseNotionReturn(page).detected_at,null);
+    assert.throws(()=>parseNotionReturn({...page,properties:{}}),/SCHEMA/);
+    let calls=[];
+    const responses=[schema,{results:[page],has_more:true,next_cursor:'next'},{results:[{...page,id:'22222222-2222-4222-8222-222222222222'}],has_more:false}];
+    const result=await readNotionReturns({token:'fixture',fetchImpl:async(url,opts)=>{calls.push({url,opts});return ok(responses.shift())}});
+    assert.equal(result.length,2);
+    assert.equal(JSON.parse(calls[2].opts.body).start_cursor,'next');
+    assert.equal(calls.every(c=>c.url.startsWith('https://api.notion.com/v1/data_sources/')),true);
+    assert.equal(calls[1].opts.method,'POST'); // query, not Notion update
+    assert.equal(calls[0].opts.headers['Notion-Version'],'2025-09-03');
+    let n=0;
+    await assert.rejects(readNotionReturns({token:'fixture',fetchImpl:async()=>++n===1?ok(schema):ok({results:[page],has_more:true,next_cursor:'same'})}),/DUPLICATE|CURSOR/);
+    n=0;
+    await assert.rejects(readNotionReturns({token:'fixture',fetchImpl:async()=>++n===1?ok(schema):{ok:false,status:429}}),/RATE_LIMITED/);
+    n=0;
+    const recovered=await readNotionReturns({token:'fixture',fetchImpl:async()=>{
+        n++;return n===1?ok(schema):n===2?{ok:false,status:429,headers:{get:()=> '0'}}:ok({results:[page],has_more:false});
+    }});
+    assert.equal(recovered.length,1);assert.equal(n,3);
+    await assert.rejects(readNotionReturns({token:'fixture',fetchImpl:async()=>ok({properties:{}})}),/SCHEMA/);
+`));
+
+test('sync lease prevents concurrent sync; mid-scan failures preserve the last snapshot', () => check(notionSetup + `
+    let calls=[],fetches=0;
+    const rpc=async(name,args)=>{calls.push({name,args});return {data:name.startsWith('begin')?'lease':null,error:null}};
+    const fetchImpl=async()=>{fetches++;if(fetches===1)return ok(schema);if(fetches===2)return ok({results:[page],has_more:true,next_cursor:'next'});throw Error('secret upstream body');};
+    await assert.rejects(syncNotionReturns({rpc},{token:'fixture',fetchImpl}),/SYNC_FAILED/);
+    assert.equal(calls.length,2);
+    assert.equal(calls[1].args.p_rows,null);
+    assert.equal(calls[1].args.p_error,'SYNC_FAILED');
+    let touched=false;
+    assert.deepEqual(await syncNotionReturns({rpc:async()=>({data:null})},{token:'fixture',fetchImpl:()=>{touched=true}}),{busy:true});
+    assert.equal(touched,false);
+    calls=[];fetches=0;
+    const result=await syncNotionReturns({rpc},{token:'fixture',fetchImpl:async()=>ok(++fetches===1?schema:{results:[page],has_more:false})});
+    assert.equal(result.count,1);assert.equal(calls[1].args.p_rows.length,1);assert.equal(calls[1].args.p_error,null);
+`));
+
+test('sync API enforces verified active employee access and separate cron authentication', () => check(`
+    import assert from 'node:assert/strict';
+    import {createReconciliationSyncHandler,canReadReconciliation,isCronToken} from './api/ecommerce-return-sync.js';
+    assert.equal(canReadReconciliation({status:'inactive',role:'admin'}),false);
+    assert.equal(canReadReconciliation({status:'active',role:'staff',permissions:[]}),true);
+    assert.equal(canReadReconciliation({status:'active',role:'staff',permissions:['access_pos']}),false);
+    assert.equal(isCronToken('abc',''),false);assert.equal(isCronToken('abc','abc'),true);
+    let synced=0,userOK=true,profile={status:'active',role:'staff',permissions:['access_invoices']};
+    const client={auth:{getUser:async()=>({data:userOK?{user:{id:'u1'}}:{},error:null})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:profile})})})})};
+    const handler=createReconciliationSyncHandler({createClient:()=>client,sync:async()=>{synced++;return {busy:false,count:2}},env:{NOTION_RETURN_TOKEN:'fixture',CRON_SECRET:'cron-fixture'}});
+    async function call(method,token){let status,body;await handler({method,headers:token?{authorization:'Bearer '+token}:{}},{setHeader(){},status(n){status=n;return this},json(b){body=b}});return {status,body}}
+    assert.equal((await call('POST')).status,401);
+    userOK=false;assert.equal((await call('POST','fake')).status,401);
+    userOK=true;profile.status='inactive';assert.equal((await call('POST','fake')).status,403);
+    profile.status='active';assert.equal((await call('GET','fake')).status,401);assert.equal(synced,0);
+    assert.equal((await call('POST','fake')).status,200);
+    assert.equal((await call('GET','cron-fixture')).status,200);assert.equal(synced,2);
+    assert.equal((await call('DELETE','fake')).status,405);
+`));
+
+test('migration isolates permissions, retains removed rows, uses atomic lease and idempotent concurrent notes without touching stock', () => {
+    const sql = fs.readFileSync('supabase/migrations/106_ecommerce_return_reconciliation.sql', 'utf8');
+    expect(sql).not.toMatch(/(?:UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE)\s+public\.(?:orders|order_items|ecommerce_returns|ecommerce_return_items|product_batches|inventory_movements)\b/i);
+    expect(sql.match(/ENABLE ROW LEVEL SECURITY/g)).toHaveLength(3);
+    expect(sql).toContain('lease=p_lease AND lease_until>now() FOR UPDATE');
+    expect(sql).toContain('source_missing=true');
+    expect(sql).toContain('v_latest IS DISTINCT FROM p_expected_id');
+    expect(sql).toContain('v_existing.actor_id<>v_employee.id');
+    expect(sql).toContain('pg_advisory_xact_lock');
+    expect(sql).toContain('TO service_role;');
+    expect(sql).toContain('can_access_ecommerce_reconciliation() IS NOT TRUE');
+});

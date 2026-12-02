@@ -4,6 +4,8 @@ import { cancelOrderWithComboIntegrity } from './comboInvoiceLifecycleService.js
 import { getComboReversalIntegrityIssues } from './comboInvoiceLifecycleRules.js';
 import { initLayout } from '../../components/layout.js';
 import { supabaseClient } from '../../core/supabase.js';
+import { createReconciliationView } from './ecommerceReconciliationUI.js';
+import { reconciliationService } from './ecommerceReconciliationService.js';
 import { normalizeProductUnits, normalizeUnitName, unitIdentity } from '../../core/unitCatalog.js';
 import { createCustomer } from '../customers/customerService.js';
 import { expandComboItems, parseComboDescription } from '../products/comboRules.js';
@@ -27,6 +29,8 @@ let loadedDebtTargets = [];
 let currentLoadedOrders = [];
 let currentOrdersPage = 1; // stores active customers or suppliers
 let ecommerceSection = 'shipments';
+let reconciliationView = null;
+let reconciliationSidebarWasHidden = null;
 let ecommerceReturnRows = [];
 let ecommerceReturnLines = [];
 let ecommerceReturnSearchResults = [];
@@ -365,6 +369,7 @@ function updateOrderTableLabels() {
 }
 
 function switchSubTab() {
+    updateReconciliationVisibility();
     const tabInvoices = document.getElementById('tabInvoices');
     const tabEcommerce = document.getElementById('tabEcommerce');
     const tabCashbook = document.getElementById('tabCashbook');
@@ -465,17 +470,39 @@ function localDateTimeInputValue(date = new Date()) {
 }
 
 function setEcommerceSection(section) {
-    ecommerceSection = section === 'returns' ? 'returns' : 'shipments';
-    const shipmentButton = document.getElementById('btnEcommerceShipments');
-    const returnButton = document.getElementById('btnEcommerceReturns');
-    const activeClass = 'px-3 py-2 rounded-lg text-xs font-black bg-white dark:bg-slate-900 text-pink-600 shadow-sm';
-    const inactiveClass = 'px-3 py-2 rounded-lg text-xs font-black text-slate-500';
-    if (shipmentButton) shipmentButton.className = ecommerceSection === 'shipments' ? activeClass : inactiveClass;
-    if (returnButton) returnButton.className = ecommerceSection === 'returns' ? activeClass : inactiveClass;
+    ecommerceSection = ['returns', 'reconciliation'].includes(section) ? section : 'shipments';
     loadOrders();
 }
 
+function updateReconciliationVisibility() {
+    for (const [id, section] of Object.entries({ btnEcommerceShipments: 'shipments', btnEcommerceReturns: 'returns', btnEcommerceReconciliation: 'reconciliation' })) {
+        const button = document.getElementById(id);
+        if (!button) continue;
+        button.className = ecommerceSection === section
+            ? 'px-3 py-2 rounded-lg text-xs font-black bg-white dark:bg-slate-900 text-pink-600 shadow-sm'
+            : 'px-3 py-2 rounded-lg text-xs font-black text-slate-500';
+        button.setAttribute('aria-pressed', String(ecommerceSection === section));
+    }
+    const active = activeSubTab === 'ecommerce' && ecommerceSection === 'reconciliation';
+    document.getElementById('ecommerceReconciliationWrapper')?.classList.toggle('hidden', !active);
+    document.querySelector('[data-action="toggle-filter"]')?.classList.toggle('hidden', active);
+    document.getElementById('totalOrdersLabel')?.classList.toggle('hidden', active);
+    document.getElementById('btnCreateEcommerceReturn')?.classList.toggle('hidden', active);
+    const sidebar = document.getElementById('invoiceFilterSidebar');
+    if (active && sidebar) {
+        if (reconciliationSidebarWasHidden === null) reconciliationSidebarWasHidden = sidebar.classList.contains('hidden');
+        sidebar.classList.add('hidden');
+    } else if (sidebar && reconciliationSidebarWasHidden !== null) {
+        sidebar.classList.toggle('hidden', reconciliationSidebarWasHidden);
+        reconciliationSidebarWasHidden = null;
+    }
+    return active;
+}
+
 function initEcommerceReturnControls() {
+    const reconciliationRoot = document.getElementById('ecommerceReconciliationWrapper');
+    if (reconciliationRoot) reconciliationView = createReconciliationView(reconciliationRoot, reconciliationService);
+    document.getElementById('btnEcommerceReconciliation')?.addEventListener('click', () => setEcommerceSection('reconciliation'));
     document.getElementById('btnEcommerceShipments')?.addEventListener('click', () => setEcommerceSection('shipments'));
     document.getElementById('btnEcommerceReturns')?.addEventListener('click', () => setEcommerceSection('returns'));
     document.getElementById('btnCreateEcommerceReturn')?.addEventListener('click', openEcommerceReturnModal);
@@ -768,6 +795,11 @@ async function cancelCurrentEcommerceReturn(returnId) {
 
 // ─── LOAD & RENDER INVOICES ──────────────────────────────────────────
 async function loadOrders() {
+    if (updateReconciliationVisibility()) {
+        showState('table');
+        await reconciliationView?.refresh();
+        return;
+    }
     if (activeSubTab === 'ecommerce' && ecommerceSection === 'returns') {
         await loadEcommerceReturns();
         return;
@@ -1854,6 +1886,13 @@ window.loadMoreOrders = () => {
 };
 
 function showState(state) {
+    // An older invoice request may finish after switching to reconciliation.
+    if (updateReconciliationVisibility()) {
+        for (const id of ['loadingState', 'emptyState', 'tableWrapper', 'ecommerceReturnsWrapper', 'cashbookTableWrapper', 'debtsWrapper']) {
+            document.getElementById(id)?.classList.add('hidden');
+        }
+        return;
+    }
     document.getElementById('loadingState')?.classList.toggle('hidden', state !== 'loading');
     document.getElementById('emptyState')?.classList.toggle('hidden', state !== 'empty');
 
@@ -2659,4 +2698,3 @@ async function handlePaySupplierDebt(docId, docCode, debtAmount) {
         alert('Lỗi trả nợ đối tác: ' + err.message);
     }
 }
-

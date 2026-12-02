@@ -1,4 +1,10 @@
 {
+  "functions": {
+    "api/ecommerce-return-sync.js": { "maxDuration": 60 }
+  },
+  "crons": [
+    { "path": "/api/ecommerce-return-sync", "schedule": "0 2 * * *" }
+  ],
   "rewrites": [
     {
       "source": "/",
