@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Khải Hoàn POS - Lịch sử Hóa đơn</title>
     <meta name="description" content="Tra soát và in lại lịch sử hóa đơn bán hàng - Nhà thuốc Khải Hoàn">
+    <link rel="stylesheet" href="../css/ecommerce-reconciliation.css">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -158,8 +159,8 @@
                         <span>Ghi nợ Đối tác</span>
                     </button>
                 </div>
-                <div id="ecommerceReturnHeaderActions" class="hidden flex items-center gap-2">
-                    <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                <div id="ecommerceReturnHeaderActions" class="hidden flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
                         <button id="btnEcommerceShipments"
                             class="px-3 py-2 rounded-lg text-xs font-black bg-white dark:bg-slate-900 text-pink-600 shadow-sm">
                             Phiếu xuất
@@ -167,6 +168,10 @@
                         <button id="btnEcommerceReturns"
                             class="px-3 py-2 rounded-lg text-xs font-black text-slate-500">
                             Đơn hoàn TMĐT
+                        </button>
+                        <button id="btnEcommerceReconciliation"
+                            class="px-3 py-2 rounded-lg text-xs font-black text-slate-500">
+                            Đối chiếu hoàn sàn
                         </button>
                     </div>
                     <button id="btnCreateEcommerceReturn"
@@ -455,6 +460,8 @@
                         <tbody id="ecommerceReturnsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
                     </table>
                 </div>
+
+                <section id="ecommerceReconciliationWrapper" class="hidden" aria-label="Đối chiếu hoàn sàn"></section>
 
                 <!-- Bảng Sổ quỹ -->
                 <div id="cashbookTableWrapper" class="hidden overflow-x-auto">

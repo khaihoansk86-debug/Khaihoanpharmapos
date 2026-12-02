@@ -1,0 +1,63 @@
+import { normalizeEcommerceTrackingCode } from './ecommerceReturnRules.js';
+
+export const RECONCILIATION_LABELS = {
+    matched: 'Khớp mã — có phiếu nhận',
+    missing_receipt: 'Chưa ghi nhận nhận hàng',
+    missing_source: 'POS có — chưa thấy trên sàn',
+    review: 'Cần kiểm tra'
+};
+export const FOLLOWUP_LABELS = {
+    open: 'Chưa xử lý', contacted: 'Đã liên hệ', waiting: 'Chờ phản hồi', resolved: 'Đã giải quyết'
+};
+
+// Notion has no item quantities: matching never asserts contents or modifies stock.
+export function reconcileEcommerceReturns({ sources = [], receipts = [], events = [], sync = {} } = {}) {
+    const sourceGroups = new Map();
+    const receiptGroups = new Map();
+    const latestEvents = new Map();
+    const key = value => normalizeEcommerceTrackingCode(value);
+    const group = (map, code, row) => {
+        if (code) map.set(code, [...(map.get(code) || []), row]);
+    };
+    for (const source of sources) group(sourceGroups, key(source.tracking_code), source);
+    const shopeeReceipts = receipts.filter(row => String(row.ecommerce_platform).trim().toLowerCase() === 'shopee');
+    for (const receipt of shopeeReceipts) group(receiptGroups, key(receipt.tracking_code), receipt);
+    // Database supplies ascending sequence; do not rely on client clock or UUID ordering.
+    for (const event of [...events].sort((a, b) => Number(a.sequence) - Number(b.sequence))) latestEvents.set(event.case_key, event);
+    const result = sources.map(source => {
+        const tracking = key(source.tracking_code);
+        const linked = receiptGroups.get(tracking) || [];
+        const live = linked.filter(row => row.status === 'completed');
+        let status = live.length === 1 ? 'matched' : 'missing_receipt';
+        let reason = live.length ? 'Có phiếu nhận còn hiệu lực; chưa đối chiếu mặt hàng/số lượng.' : 'Chưa có phiếu nhận còn hiệu lực, không đồng nghĩa đã mất hàng.';
+        if (!tracking || (sourceGroups.get(tracking)?.length || 0) > 1 || live.length > 1 || source.source_missing) {
+            status = 'review';
+            reason = !tracking ? 'Thiếu mã vận đơn.' : source.source_missing ? 'Dòng không còn trong lần đọc Notion gần nhất; giữ lại để kiểm tra.' : 'Trùng mã vận đơn; không tự ghép phiếu.';
+        } else if (!live.length && /yêu cầu bị huỷ|yêu cầu bị hủy|không cần trả hàng/i.test(source.marketplace_status || '')) {
+            status = 'review';
+            reason = 'Trạng thái sàn chưa chứng minh có hàng phải hoàn về.';
+        }
+        return { case_key: `notion:${source.id}`, tracking_code: source.tracking_code, source, receipts: linked, status, reason };
+    });
+    for (const receipt of shopeeReceipts) {
+        if (receipt.status !== 'completed' || sourceGroups.has(key(receipt.tracking_code))) continue;
+        const ambiguous = !key(receipt.tracking_code) || (receiptGroups.get(key(receipt.tracking_code)) || []).filter(r => r.status === 'completed').length > 1;
+        result.push({ case_key: `pos:${receipt.id}`, tracking_code: receipt.tracking_code, source: null, receipts: [receipt],
+            status: ambiguous || !sync.last_success_at ? 'review' : 'missing_source',
+            reason: !sync.last_success_at ? 'Chưa đồng bộ Notion thành công; chưa thể kết luận thiếu trên sàn.' : ambiguous ? 'Thiếu/trùng mã vận đơn.' : 'Chưa thấy trong bản Notion đã đồng bộ.' });
+    }
+    return result.map(row => {
+        // A POS-only case can later gain a Notion row. Keep its earlier follow-up visible.
+        const related = [row.case_key, ...row.receipts.map(r => `pos:${r.id}`)]
+            .map(k => latestEvents.get(k)).filter(Boolean).sort((a, b) => Number(b.sequence) - Number(a.sequence));
+        return { ...row, followup: related[0] || null };
+    });
+}
+
+export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '' } = {}) {
+    const term = search.trim().toLocaleLowerCase('vi');
+    return rows.filter(row => (!shop || row.source?.shop === shop)
+        && (!status || (status === 'attention' ? row.status !== 'matched' : row.status === status))
+        && (!followup || (row.followup?.status || 'open') === followup)
+        && (!term || [row.tracking_code, row.source?.order_code, ...row.receipts.map(r => r.return_code)].some(v => String(v || '').toLocaleLowerCase('vi').includes(term))));
+}

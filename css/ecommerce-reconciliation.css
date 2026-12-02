@@ -1,0 +1,38 @@
+#ecommerceReconciliationWrapper { padding: 1rem; }
+div:has(> #ecommerceReconciliationWrapper) { min-width: 0; }
+#ecommerceReconciliationWrapper button, #ecommerceReconciliationWrapper input, #ecommerceReconciliationWrapper select, #ecommerceReconciliationWrapper textarea {
+    border: 1px solid #94a3b8; border-radius: .5rem; padding: .55rem .7rem; font: inherit; background: transparent;
+}
+#ecommerceReconciliationWrapper button { cursor: pointer; }
+#ecommerceReconciliationWrapper button:disabled { opacity: .5; cursor: default; }
+#ecommerceReconciliationWrapper :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+#ecommerceReconciliationWrapper h3 { font-size: 1.1rem; font-weight: 800; }
+#ecommerceReconciliationWrapper h4 { font-weight: 800; margin: 1rem 0 .5rem; }
+#ecommerceReconciliationWrapper h5 { font-weight: 700; }
+#ecommerceReconciliationWrapper a { color: #2563eb; text-decoration: underline; }
+.recon-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.recon-toolbar>div { display: flex; gap: .5rem; flex-wrap: wrap; }
+.recon-hint { font-size: .85rem; color: #64748b; margin: .5rem 0; }
+.recon-counts, .recon-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; margin: 1rem 0; }
+.recon-counts button { text-align: left; font-size: .85rem !important; }
+.recon-counts strong { display: block; font-size: 1.4rem; }
+.recon-counts [aria-pressed=true] { border-color: #2563eb !important; background: #dbeafe !important; color: #1e3a8a; }
+.recon-filters label, .recon-detail form label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; }
+.recon-filters input, .recon-filters select { width: 100%; min-width: 0; }
+.recon-table-scroll { overflow-x: auto; margin-bottom: 1rem; }
+.recon-table-scroll table { width: 100%; min-width: 850px; font-size: .85rem; text-align: left; }
+.recon-table-scroll th, .recon-table-scroll td { padding: .8rem .5rem; border-bottom: 1px solid #cbd5e1; overflow-wrap: anywhere; }
+.recon-badge { padding: .25rem .4rem; border-radius: .4rem; display: inline-block; }
+.recon-matched { background: #d1fae5; color: #065f46; }
+.recon-review { background: #fef3c7; color: #92400e; }
+.recon-missing_receipt, .recon-missing_source { background: #dbeafe; color: #1e40af; }
+.recon-detail { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(650px,100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 1.25rem; overflow-y: auto; border: 0; color: #1e293b; background: white; }
+.recon-detail::backdrop { background: #0f172a88; }
+.recon-detail section, .recon-detail li { padding: .5rem 0; border-bottom: 1px solid #cbd5e1; }
+.recon-detail form { display: grid; gap: .7rem; margin-top: 1rem; }
+.recon-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dark .recon-detail { background: #0f172a; color: #e2e8f0; }
+.dark #ecommerceReconciliationWrapper select { background: #0f172a; color: #e2e8f0; }
+.dark .recon-hint { color: #94a3b8; }
+@media(max-width: 800px) { .recon-counts, .recon-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 450px) { .recon-filters { grid-template-columns: 1fr; } }
