@@ -6,7 +6,10 @@ import {
 import {
     verifyAuthenticatedEmployeeSession
 } from '../features/auth/employeeAuthSessionGuard.js';
-import { promptForActiveShiftEmployee } from '../features/auth/shiftSessionGuard.js';
+import {
+    promptForActiveShiftEmployee,
+    shouldEnforceShiftAccount
+} from '../features/auth/shiftSessionGuard.js';
 import { fetchEmployeeAccountDirectory } from '../features/employees/employeeDirectoryService.js';
 /**
  * Khởi tạo Layout cho trang
@@ -477,7 +480,7 @@ export async function initLayout(pageType = 'admin', activeTab = 'products') {
     // Đăng ký Service Worker cho Offline Mode
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js?v=20261202a')
+            navigator.serviceWorker.register('/sw.js?v=20261205a')
 
                 .then(reg => console.log('SW: Đã đăng ký thành công', reg.scope))
 
@@ -492,14 +495,35 @@ export async function initLayout(pageType = 'admin', activeTab = 'products') {
             if (nameEl) nameEl.textContent = user.name;
         }, 50);
     }
-    if (pageType === 'pos' && user) {
-        setTimeout(() => {
+    const enforceShiftAccount = shouldEnforceShiftAccount({
+        pageType,
+        pathname: window.location?.pathname || ''
+    });
+    if (enforceShiftAccount && user) {
+        const runShiftAccountGuard = () => {
             promptForActiveShiftEmployee({
                 client: supabaseClient,
                 currentEmployeeId: user.id,
-                openSwitchModal: window.openQuickUserSwitchModal
+                enforce: true,
+                openSwitchModal: (opts) => {
+                    const existing = document.getElementById('quickUserSwitchModal');
+                    if (existing && existing.dataset.mandatoryTargetId === String(opts.targetEmployeeId || '')) {
+                        return;
+                    }
+                    return window.openQuickUserSwitchModal(opts);
+                },
+                onMatchedOrUnlocked: () => {
+                    const existing = document.getElementById('quickUserSwitchModal');
+                    if (existing && existing.dataset.mandatory === 'true') {
+                        existing.remove();
+                    }
+                }
             }).catch(error => console.warn('[pos] Không thể kiểm tra tài khoản theo ca:', error));
-        }, 150);
+        };
+        setTimeout(runShiftAccountGuard, 150);
+        if (!window._posShiftAccountGuardTimer) {
+            window._posShiftAccountGuardTimer = setInterval(runShiftAccountGuard, 60000);
+        }
     }
     return true;
 }
@@ -892,19 +916,36 @@ window.openQuickUserSwitchModal = async function(options = {}) {
     let modal = document.getElementById('quickUserSwitchModal');
     if (modal) modal.remove();
 
+    const isMandatory = options.mandatory === true;
+    const currentUser = (() => {
+        try { return JSON.parse(localStorage.getItem('pos_user') || 'null'); } catch { return null; }
+    })();
+    const shiftTimeLabel = options.activeShift
+        ? `${options.activeShift.shift_name || 'Ca hiện tại'} (${String(options.activeShift.start_time || '').slice(0, 5)} - ${String(options.activeShift.end_time || '').slice(0, 5)})`
+        : 'Ca hiện tại';
+
     modal = document.createElement('div');
     modal.id = 'quickUserSwitchModal';
+    modal.dataset.mandatory = isMandatory ? 'true' : 'false';
+    if (isMandatory && options.targetEmployeeId) {
+        modal.dataset.mandatoryTargetId = String(options.targetEmployeeId);
+    }
     modal.className = 'fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[200] flex items-center justify-center p-4';
     modal.innerHTML = `
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh]">
             <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 class="text-base font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                    <i class="fa-solid fa-users text-blue-500"></i> Chuyển tài khoản nhanh
+                    <i class="fa-solid ${isMandatory ? 'fa-lock text-rose-500' : 'fa-users text-blue-500'}"></i> ${isMandatory ? 'Bắt buộc đổi tài khoản ca' : 'Chuyển tài khoản nhanh'}
                 </h3>
-                <button onclick="document.getElementById('quickUserSwitchModal').remove()" class="text-slate-400 hover:text-slate-200 transition-colors">
+                ${isMandatory ? '' : `
+                <button id="btnCloseQuickSwitchModal" onclick="document.getElementById('quickUserSwitchModal').remove()" class="text-slate-400 hover:text-slate-200 transition-colors">
                     <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
+                </button>`}
             </div>
+            ${isMandatory ? `
+            <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
+                Lịch trực <strong>${shiftTimeLabel}</strong> đang mở. Tài khoản thao tác trên POS / Kiểm kê bắt buộc phải đúng nhân viên trực ca (chỉ mở khóa khi đăng nhập đúng ca hoặc sau khi bấm kết ca).
+            </div>` : ''}
             
             <div id="quickUserList" class="flex flex-col gap-2 overflow-y-auto pr-1 py-1 max-h-[40vh]">
                 <div class="text-center py-4 text-slate-400">
@@ -925,18 +966,23 @@ window.openQuickUserSwitchModal = async function(options = {}) {
                 </div>
                 <div id="quickSwitchError" class="text-red-500 text-xs font-bold hidden"></div>
                 <div class="flex gap-2 justify-end">
-                    <button id="btnCancelQuickSwitch" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Hủy</button>
+                    ${isMandatory ? '' : `<button id="btnCancelQuickSwitch" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Hủy</button>`}
                     <button id="btnConfirmQuickSwitch" class="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 transition-all">
                         Xác nhận
                     </button>
                 </div>
             </div>
+            ${isMandatory && currentUser?.role === 'admin' ? `
+            <div class="border-t border-slate-100 dark:border-slate-800 pt-3 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400 font-medium">Quản trị viên cần sửa lịch / kết ca?</span>
+                <a href="employees.html" class="font-black text-blue-600 hover:underline">Mở Quản lý Ca →</a>
+            </div>` : ''}
         </div>
     `;
 
     document.body.appendChild(modal);
 
-    if (options.autoPrompt) {
+    if (options.autoPrompt && !isMandatory) {
         const heading = modal.querySelector('h3');
         if (heading) heading.append(' — Ca hiện tại');
     }
@@ -970,7 +1016,10 @@ window.openQuickUserSwitchModal = async function(options = {}) {
         }
 
         userListContainer.innerHTML = '';
-        employees.forEach(emp => {
+        const visibleEmployees = isMandatory && options.targetEmployeeId
+            ? employees.filter(emp => String(emp.id) === String(options.targetEmployeeId))
+            : employees;
+        (visibleEmployees.length ? visibleEmployees : employees).forEach(emp => {
             const btn = document.createElement('button');
             btn.className = 'flex items-center justify-between px-4 py-3 rounded-xl border border-slate-100 dark:border-slate-800/60 hover:border-blue-500/50 hover:bg-blue-50/10 dark:hover:bg-blue-950/20 text-left transition-all group';
             btn.innerHTML = `
@@ -1008,11 +1057,13 @@ window.openQuickUserSwitchModal = async function(options = {}) {
         userListContainer.innerHTML = `<div class="text-center py-4 text-red-500 text-xs font-bold">Lỗi tải nhân viên: ${e.message}</div>`;
     }
 
-    btnCancel.onclick = () => {
-        passwordArea.classList.add('hidden');
-        selectedEmp = null;
-        Array.from(userListContainer.children).forEach(child => child.classList.remove('border-blue-500', 'bg-blue-50/10', 'dark:bg-blue-950/20'));
-    };
+    if (btnCancel) {
+        btnCancel.onclick = () => {
+            passwordArea.classList.add('hidden');
+            selectedEmp = null;
+            Array.from(userListContainer.children).forEach(child => child.classList.remove('border-blue-500', 'bg-blue-50/10', 'dark:bg-blue-950/20'));
+        };
+    }
 
     const performSwitch = async () => {
         if (!selectedEmp) return;

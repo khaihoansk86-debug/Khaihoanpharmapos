@@ -49,6 +49,13 @@ export function shouldPromptShiftSwitch({ currentEmployeeId, activeShift } = {})
     );
 }
 
+export function shouldEnforceShiftAccount({ pageType = '', pathname = '' } = {}) {
+    const normalizedPath = String(pathname || '').toLowerCase();
+    return pageType === 'pos'
+        || normalizedPath.includes('pos.html')
+        || normalizedPath.includes('stocktake.html');
+}
+
 export function buildShiftSwitchPromptKey(activeShift, date = new Date()) {
     if (!activeShift?.employee_id) return null;
     return [
@@ -64,7 +71,9 @@ export async function promptForActiveShiftEmployee({
     currentEmployeeId,
     now = new Date(),
     storage = globalThis.sessionStorage,
-    openSwitchModal
+    enforce = false,
+    openSwitchModal,
+    onMatchedOrUnlocked
 } = {}) {
     if (!client?.from || !currentEmployeeId) return { status: 'skipped' };
 
@@ -78,14 +87,17 @@ export async function promptForActiveShiftEmployee({
 
     const activeShift = findActiveShiftForTime(data || [], now);
     if (!shouldPromptShiftSwitch({ currentEmployeeId, activeShift })) {
+        if (typeof onMatchedOrUnlocked === 'function') onMatchedOrUnlocked({ activeShift });
         return { status: 'matched', activeShift };
     }
 
-    const promptKey = buildShiftSwitchPromptKey(activeShift, now);
-    if (storage?.getItem?.('pos_shift_switch_prompt') === promptKey) {
-        return { status: 'already_prompted', activeShift };
+    if (!enforce) {
+        const promptKey = buildShiftSwitchPromptKey(activeShift, now);
+        if (storage?.getItem?.('pos_shift_switch_prompt') === promptKey) {
+            return { status: 'already_prompted', activeShift };
+        }
+        storage?.setItem?.('pos_shift_switch_prompt', promptKey);
     }
-    storage?.setItem?.('pos_shift_switch_prompt', promptKey);
 
     if (typeof openSwitchModal !== 'function') {
         return { status: 'prompt_unavailable', activeShift };
@@ -93,7 +105,9 @@ export async function promptForActiveShiftEmployee({
     await openSwitchModal({
         targetEmployeeId: activeShift.employee_id,
         shift: activeShift,
-        autoPrompt: true
+        activeShift,
+        autoPrompt: true,
+        mandatory: enforce === true
     });
-    return { status: 'prompted', activeShift };
+    return { status: enforce ? 'enforced' : 'prompted', activeShift };
 }
