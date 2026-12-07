@@ -29,10 +29,10 @@ function shippingBadgeClass(status = '') {
 // DOM-only module: injected service allows exercising real controls without touching production.
 export function createReconciliationView(root, service, { onCreateReturn = null } = {}) {
     root.innerHTML = `
-        <div class="recon-toolbar"><h3>Đối chiếu hoàn sàn · Shopee</h3><div>
-            <button type="button" data-recon="reload">Tải lại POS</button>
+        <div class="recon-toolbar"><h3>Đơn hoàn sàn Shopee (từ Notion)</h3><div>
+            <button type="button" data-recon="reload">Tải lại</button>
             <button type="button" data-recon="sync">Đồng bộ Notion</button></div></div>
-        <p class="recon-hint">Notion chỉ để đối chiếu. Khớp mã không xác nhận đủ mặt hàng; không tự tạo phiếu hoặc cộng tồn.</p>
+        <p class="recon-hint">Dữ liệu hoàn sàn Shopee đổ trực tiếp từ Notion — bấm <strong>Nhận hoàn</strong> trên từng dòng để điền sẵn mã vận đơn và tạo phiếu hoàn kho ngay.</p>
         <p data-recon-sync role="status"></p><p data-recon-message role="status" aria-live="polite"></p>
         <div class="recon-counts" data-recon-counts></div>
         <div class="recon-filters">

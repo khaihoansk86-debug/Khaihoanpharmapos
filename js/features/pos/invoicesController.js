@@ -470,12 +470,12 @@ function localDateTimeInputValue(date = new Date()) {
 }
 
 function setEcommerceSection(section) {
-    ecommerceSection = ['returns', 'reconciliation'].includes(section) ? section : 'shipments';
+    ecommerceSection = section === 'returns' || section === 'reconciliation' ? 'returns' : 'shipments';
     loadOrders();
 }
 
 function updateReconciliationVisibility() {
-    for (const [id, section] of Object.entries({ btnEcommerceShipments: 'shipments', btnEcommerceReturns: 'returns', btnEcommerceReconciliation: 'reconciliation' })) {
+    for (const [id, section] of Object.entries({ btnEcommerceShipments: 'shipments', btnEcommerceReturns: 'returns' })) {
         const button = document.getElementById(id);
         if (!button) continue;
         button.className = ecommerceSection === section
@@ -483,19 +483,8 @@ function updateReconciliationVisibility() {
             : 'px-3 py-2 rounded-lg text-xs font-black text-slate-500';
         button.setAttribute('aria-pressed', String(ecommerceSection === section));
     }
-    const active = activeSubTab === 'ecommerce' && ecommerceSection === 'reconciliation';
+    const active = activeSubTab === 'ecommerce' && ecommerceSection === 'returns';
     document.getElementById('ecommerceReconciliationWrapper')?.classList.toggle('hidden', !active);
-    document.querySelector('[data-action="toggle-filter"]')?.classList.toggle('hidden', active);
-    document.getElementById('totalOrdersLabel')?.classList.toggle('hidden', active);
-    document.getElementById('btnCreateEcommerceReturn')?.classList.toggle('hidden', active);
-    const sidebar = document.getElementById('invoiceFilterSidebar');
-    if (active && sidebar) {
-        if (reconciliationSidebarWasHidden === null) reconciliationSidebarWasHidden = sidebar.classList.contains('hidden');
-        sidebar.classList.add('hidden');
-    } else if (sidebar && reconciliationSidebarWasHidden !== null) {
-        sidebar.classList.toggle('hidden', reconciliationSidebarWasHidden);
-        reconciliationSidebarWasHidden = null;
-    }
     return active;
 }
 
@@ -799,7 +788,7 @@ async function cancelCurrentEcommerceReturn(returnId) {
     try {
         await cancelEcommerceReturn(row.id, reason.trim());
         showToast(`Đã hủy ${row.return_code} và đảo lại tồn kho.`);
-        await loadEcommerceReturns();
+        await Promise.all([loadEcommerceReturns(), reconciliationView?.refresh?.()]);
     } catch (error) {
         console.error('[ecommerce-return] Lỗi hủy phiếu:', error);
         alert('Không hủy được phiếu hoàn: ' + (error?.message || 'Lỗi không xác định'));
@@ -809,12 +798,7 @@ async function cancelCurrentEcommerceReturn(returnId) {
 // ─── LOAD & RENDER INVOICES ──────────────────────────────────────────
 async function loadOrders() {
     if (updateReconciliationVisibility()) {
-        showState('table');
-        await reconciliationView?.refresh();
-        return;
-    }
-    if (activeSubTab === 'ecommerce' && ecommerceSection === 'returns') {
-        await loadEcommerceReturns();
+        await Promise.all([loadEcommerceReturns(), reconciliationView?.refresh?.()]);
         return;
     }
     if (activeSubTab === 'cashbook') {
@@ -1911,13 +1895,7 @@ window.loadMoreOrders = () => {
 };
 
 function showState(state) {
-    // An older invoice request may finish after switching to reconciliation.
-    if (updateReconciliationVisibility()) {
-        for (const id of ['loadingState', 'emptyState', 'tableWrapper', 'ecommerceReturnsWrapper', 'cashbookTableWrapper', 'debtsWrapper']) {
-            document.getElementById(id)?.classList.add('hidden');
-        }
-        return;
-    }
+    updateReconciliationVisibility();
     document.getElementById('loadingState')?.classList.toggle('hidden', state !== 'loading');
     document.getElementById('emptyState')?.classList.toggle('hidden', state !== 'empty');
 
