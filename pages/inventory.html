@@ -940,7 +940,11 @@
                 </div>
             </div>
             <div
-                class="p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end">
+                class="p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3">
+                <button type="button" id="openEditFromDetailBtn"
+                    class="hidden px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-black transition-all flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i> Sửa phiếu
+                </button>
                 <button type="button" id="closeDocDetailBtn2"
                     class="px-6 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-sm font-black transition-all">Đóng</button>
             </div>
@@ -968,6 +972,86 @@
             <div class="p-6 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
                 <button type="button" id="dismissCancelDocBtn" class="px-5 py-2.5 rounded-xl font-bold text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">Đóng</button>
                 <button type="button" id="confirmCancelDocBtn" class="px-6 py-2.5 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-lg shadow-rose-500/30 transition-all">Xác nhận Hủy</button>
+            </div>
+        </div>
+    </div>
+    <!-- Modal: Sửa Phiếu Xuất Nội Bộ -->
+    <div id="editIssueDocModal"
+        class="hidden fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+            class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-5xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-pen-to-square text-blue-600"></i> Sửa phiếu xuất kho
+                    </h3>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span id="editIssueDocCode" class="text-xs text-slate-500 font-bold">PXNB-XXXXX</span>
+                        <span id="editIssueLinkedPosBadge"
+                            class="hidden px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[10px] font-black uppercase">Liên kết hóa đơn POS</span>
+                    </div>
+                </div>
+                <button type="button" id="closeEditIssueDocBtn"
+                    class="w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-red-500 transition-all flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                <div class="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/70 dark:bg-blue-950/20 text-xs font-semibold text-blue-800 dark:text-blue-200">
+                    Có thể <strong>bỏ từng dòng hàng</strong>, <strong>sửa số lượng xuất</strong> hoặc <strong>cập nhật lại giá vốn</strong>. Tồn kho lô hàng, sổ quỹ và báo cáo giá vốn sẽ tự động đồng bộ lại. Nếu muốn hủy toàn bộ phiếu, hãy dùng nút <strong>Hủy</strong>.
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-xs font-black text-slate-500 uppercase">
+                                <tr>
+                                    <th class="py-3 px-4">Sản phẩm</th>
+                                    <th class="py-3 px-4">Lô hàng</th>
+                                    <th class="py-3 px-4 text-right w-32">SL xuất</th>
+                                    <th class="py-3 px-4 text-right w-48">Giá vốn (đ)</th>
+                                    <th class="py-3 px-4 text-right w-36">Thành tiền</th>
+                                    <th class="py-3 px-4 text-center w-28">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="editIssueLinesBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                                <!-- Injected dynamically by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/30">
+                    <div>
+                        <span class="text-[10px] font-black uppercase text-slate-400">Tổng giá vốn cũ</span>
+                        <p id="editIssueOldTotal" class="text-sm font-black text-slate-600 dark:text-slate-300 mt-0.5">0đ</p>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-black uppercase text-slate-400">Tổng giá vốn sau sửa</span>
+                        <p id="editIssueNewTotal" class="text-sm font-black text-blue-600 dark:text-blue-400 mt-0.5">0đ</p>
+                    </div>
+                    <div>
+                        <span class="text-[10px] font-black uppercase text-slate-400">Tóm tắt thay đổi</span>
+                        <p id="editIssueChangeSummary" class="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">Chưa có thay đổi</p>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="editIssueReasonInput" class="block text-xs font-black uppercase text-slate-500 mb-2">
+                        Lý do sửa phiếu <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="editIssueReasonInput"
+                        placeholder="VD: Sửa sai giá vốn Domperidon 20mg / Bỏ dòng xuất nhầm..."
+                        class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-semibold">
+                </div>
+            </div>
+            <div class="p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3">
+                <button type="button" id="cancelEditIssueDocBtn"
+                    class="px-5 py-2.5 rounded-xl font-bold text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">Đóng</button>
+                <button type="button" id="saveEditIssueDocBtn"
+                    class="px-6 py-2.5 rounded-xl font-black text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/25 transition-all flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi
+                </button>
             </div>
         </div>
     </div>

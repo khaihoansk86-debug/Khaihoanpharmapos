@@ -6,6 +6,11 @@ import { supabaseClient } from '../../core/supabase.js';
 import { cancelOrder } from '../pos/orderService.js';
 import { buildInternalIssueNote, parseInternalIssueNote } from './internalIssueMetadata.js';
 import { cancelInternalIssueCashbookTransaction, upsertInternalIssueCashbookTransaction } from './internalIssueCashbookService.js';
+import {
+    buildEditInternalIssueRpcPayload,
+    normalizeInternalIssueEditLines,
+    validateInternalIssueEdit
+} from './internalIssueEditRules.js';
 import { applyStocktakeDocumentAtomic } from '../stocktake/stocktakeAtomicService.js';
 import { createPurchaseReceiptAtomic } from './purchaseReceiptAtomicService.js';
 import { classifyStockAgainstLimits } from '../products/productStockLimitRules.js';
@@ -1520,6 +1525,9 @@ function renderInternalIssuesList(items, totalCount = issueDocsTotalCount) {
         const statusBadge = isCancelled
             ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[10px] font-black uppercase">Đã hủy</span>'
             : '';
+        const editButton = isCancelled
+            ? ''
+            : `<button type="button" data-action="edit-issue-doc" data-id="${doc.id}" class="h-8 px-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-850 hover:bg-blue-600 hover:text-white transition-all text-xs font-bold">Sửa</button>`;
         const cancelButton = isCancelled
             ? '<span class="text-xs font-bold text-slate-400">Đã hủy</span>'
             : `<button type="button" data-action="cancel-issue-doc" data-id="${doc.id}" class="h-8 px-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-850 hover:bg-rose-600 hover:text-white transition-all text-xs font-bold">Hủy</button>`;
@@ -1539,6 +1547,7 @@ function renderInternalIssuesList(items, totalCount = issueDocsTotalCount) {
                 <td class="py-3.5 px-5 text-slate-500 font-medium max-w-xs truncate">${escapeHTML(meta.userNote || '---')}</td>
                 <td class="py-3.5 px-5 text-center flex items-center justify-center gap-2">
                     <button type="button" data-action="view-issue-detail" data-id="${doc.id}" class="h-8 px-3 rounded-lg bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-850 hover:bg-orange-600 hover:text-white transition-all text-xs font-bold">Xem</button>
+                    ${editButton}
                     ${cancelButton}
                 </td>
             </tr>
@@ -1552,9 +1561,11 @@ function getLinkedPOSOrderId(note = '') {
     return match?.[1] || null;
 }
 
-async function fetchInternalIssueDocument(docId) {
-    const cached = internalIssuesHistory.find(doc => doc.id === docId);
-    if (cached?.inventory_document_items) return cached;
+async function fetchInternalIssueDocument(docId, { fresh = false } = {}) {
+    if (!fresh) {
+        const cached = internalIssuesHistory.find(doc => doc.id === docId);
+        if (cached?.inventory_document_items) return cached;
+    }
 
     const { data, error } = await supabaseClient
         .from('inventory_documents')
@@ -1721,10 +1732,273 @@ async function cancelInternalIssueDocument(docId) {
     });
 }
 
+let editingIssueDoc = null;
+let editingIssueLines = [];
+
+async function fetchCurrentCatalogCostsForIssueItems(items = []) {
+    const costMap = new Map();
+    const batchIds = [...new Set(items.map(i => i.batch_id).filter(Boolean))];
+    const productIds = [...new Set(items.map(i => i.product_id).filter(Boolean))];
+
+    const [batchRes, unitRes] = await Promise.all([
+        batchIds.length
+            ? supabaseClient.from('product_batches').select('id, cost_price').in('id', batchIds)
+            : Promise.resolve({ data: [], error: null }),
+        productIds.length
+            ? supabaseClient.from('product_units').select('product_id, cost_price, is_base_unit').in('product_id', productIds)
+            : Promise.resolve({ data: [], error: null })
+    ]);
+
+    if (!batchRes.error) {
+        (batchRes.data || []).forEach((b) => {
+            costMap.set(`batch:${b.id}`, Number(b.cost_price || 0));
+        });
+    }
+    if (!unitRes.error) {
+        (unitRes.data || []).forEach((u) => {
+            if (u.is_base_unit || !costMap.has(`unit:${u.product_id}`)) {
+                costMap.set(`unit:${u.product_id}`, Number(u.cost_price || 0));
+            }
+        });
+    }
+    return costMap;
+}
+
+function updateEditIssueSummaryUI() {
+    const oldTotalEl = document.getElementById('editIssueOldTotal');
+    const newTotalEl = document.getElementById('editIssueNewTotal');
+    const summaryEl = document.getElementById('editIssueChangeSummary');
+    if (!oldTotalEl || !newTotalEl || !summaryEl) return;
+
+    const originalTotalCost = editingIssueLines.reduce(
+        (sum, line) => sum + (Number(line.originalQty || 0) * Number(line.originalCostPrice || 0)),
+        0
+    );
+    const activeLines = editingIssueLines.filter(line => !line.removed);
+    const newTotalCost = activeLines.reduce(
+        (sum, line) => sum + (Math.max(0, Number(line.qty || 0)) * Math.max(0, Number(line.costPrice || 0))),
+        0
+    );
+    const removedCount = editingIssueLines.filter(line => line.removed).length;
+    const modifiedCount = activeLines.filter(
+        line => Number(line.qty) !== Number(line.originalQty) || Number(line.costPrice) !== Number(line.originalCostPrice)
+    ).length;
+
+    oldTotalEl.textContent = formatCurrency(originalTotalCost);
+    newTotalEl.textContent = formatCurrency(newTotalCost);
+
+    if (activeLines.length === 0) {
+        summaryEl.textContent = 'Không thể bỏ hết tất cả dòng (hãy dùng nút Hủy)';
+        summaryEl.className = 'text-xs font-bold text-rose-600 dark:text-rose-400 mt-1';
+        return;
+    }
+
+    const parts = [];
+    if (removedCount > 0) parts.push(`Bỏ ${removedCount} dòng`);
+    if (modifiedCount > 0) parts.push(`Sửa ${modifiedCount} dòng`);
+    summaryEl.textContent = parts.length ? parts.join(' • ') : 'Chưa có thay đổi';
+    summaryEl.className = parts.length
+        ? 'text-xs font-bold text-blue-600 dark:text-blue-400 mt-1'
+        : 'text-xs font-bold text-slate-500 mt-1';
+}
+
+function renderEditIssueLines() {
+    const tbody = document.getElementById('editIssueLinesBody');
+    if (!tbody) return;
+
+    tbody.innerHTML = editingIssueLines.map((line) => {
+        const lineTotal = line.removed ? 0 : Math.max(0, Number(line.qty || 0)) * Math.max(0, Number(line.costPrice || 0));
+        const hasDifferentCatalogCost = !line.removed
+            && line.currentCatalogCost !== null
+            && line.currentCatalogCost !== undefined
+            && Number(line.currentCatalogCost) !== Number(line.costPrice);
+        const rowClass = line.removed
+            ? 'bg-rose-50/60 dark:bg-rose-950/20 opacity-70'
+            : 'bg-white dark:bg-slate-900';
+
+        return `
+            <tr class="${rowClass}" data-item-id="${line.itemId}">
+                <td class="py-3 px-4">
+                    <div class="font-bold text-slate-800 dark:text-slate-100 ${line.removed ? 'line-through text-rose-600 dark:text-rose-400' : ''}">
+                        ${escapeHTML(line.productName)}
+                    </div>
+                    <div class="text-[11px] text-slate-400 font-semibold">${escapeHTML(line.productCode || '---')}</div>
+                </td>
+                <td class="py-3 px-4 text-xs font-semibold text-slate-500">
+                    <div>Lô: ${escapeHTML(line.batchNumber)}</div>
+                    <div>HSD: ${escapeHTML(line.expiryDate)}</div>
+                </td>
+                <td class="py-3 px-4 text-right">
+                    <input type="number" min="1" step="1" data-field="qty" data-item-id="${line.itemId}"
+                        value="${line.qty}" ${line.removed ? 'disabled' : ''}
+                        class="w-24 text-right px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-black text-orange-600 disabled:opacity-50">
+                </td>
+                <td class="py-3 px-4 text-right">
+                    <div class="flex flex-col items-end gap-1">
+                        <input type="number" min="0" step="1" data-field="costPrice" data-item-id="${line.itemId}"
+                            value="${line.costPrice}" ${line.removed ? 'disabled' : ''}
+                            class="w-32 text-right px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-200 disabled:opacity-50">
+                        ${hasDifferentCatalogCost ? `
+                            <button type="button" data-action="apply-current-cost" data-item-id="${line.itemId}"
+                                class="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline">
+                                Dùng giá hiện tại (${formatCurrency(line.currentCatalogCost)})
+                            </button>
+                        ` : ''}
+                    </div>
+                </td>
+                <td class="py-3 px-4 text-right font-black ${line.removed ? 'text-rose-500 line-through' : 'text-slate-700 dark:text-slate-200'}" data-role="line-total" data-item-id="${line.itemId}">
+                    ${formatCurrency(lineTotal)}
+                </td>
+                <td class="py-3 px-4 text-center">
+                    ${line.removed
+                        ? `<button type="button" data-action="restore-edit-line" data-item-id="${line.itemId}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold transition-all">Khôi phục</button>`
+                        : `<button type="button" data-action="remove-edit-line" data-item-id="${line.itemId}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-600 hover:text-white text-xs font-bold transition-all">Bỏ dòng</button>`
+                    }
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    updateEditIssueSummaryUI();
+}
+
+async function openEditInternalIssueModal(docId) {
+    const modal = document.getElementById('editIssueDocModal');
+    const codeEl = document.getElementById('editIssueDocCode');
+    const linkedBadgeEl = document.getElementById('editIssueLinkedPosBadge');
+    const reasonInput = document.getElementById('editIssueReasonInput');
+    if (!modal) return;
+
+    const doc = await fetchInternalIssueDocument(docId, { fresh: true });
+    if (!doc) {
+        alert('Không tìm thấy phiếu xuất cần sửa.');
+        return;
+    }
+    if (doc.status !== 'confirmed') {
+        alert('Chỉ có thể sửa phiếu xuất đang ở trạng thái đã xác nhận.');
+        return;
+    }
+
+    const currentCostMap = await fetchCurrentCatalogCostsForIssueItems(doc.inventory_document_items || []);
+    editingIssueDoc = doc;
+    editingIssueLines = normalizeInternalIssueEditLines(doc.inventory_document_items || [], currentCostMap);
+
+    if (codeEl) codeEl.textContent = doc.document_code || '';
+    if (linkedBadgeEl) {
+        const hasLinkedPos = Boolean(getLinkedPOSOrderId(doc.note || ''));
+        linkedBadgeEl.classList.toggle('hidden', !hasLinkedPos);
+    }
+    if (reasonInput) reasonInput.value = '';
+
+    renderEditIssueLines();
+    modal.classList.remove('hidden');
+}
+
+function initEditInternalIssueModal() {
+    const modal = document.getElementById('editIssueDocModal');
+    const tbody = document.getElementById('editIssueLinesBody');
+    const saveBtn = document.getElementById('saveEditIssueDocBtn');
+    const reasonInput = document.getElementById('editIssueReasonInput');
+    if (!modal || modal.dataset.bound === '1') return;
+    modal.dataset.bound = '1';
+
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        editingIssueDoc = null;
+        editingIssueLines = [];
+    };
+
+    document.getElementById('closeEditIssueDocBtn')?.addEventListener('click', closeModal);
+    document.getElementById('cancelEditIssueDocBtn')?.addEventListener('click', closeModal);
+
+    tbody?.addEventListener('input', (e) => {
+        const input = e.target.closest('input[data-field]');
+        if (!input) return;
+        const itemId = input.dataset.itemId;
+        const field = input.dataset.field;
+        const line = editingIssueLines.find(l => l.itemId === itemId);
+        if (!line) return;
+
+        line[field] = Number(input.value);
+        const totalCell = tbody.querySelector(`[data-role="line-total"][data-item-id="${itemId}"]`);
+        if (totalCell) {
+            const lineTotal = Math.max(0, Number(line.qty || 0)) * Math.max(0, Number(line.costPrice || 0));
+            totalCell.textContent = formatCurrency(lineTotal);
+        }
+        updateEditIssueSummaryUI();
+    });
+
+    tbody?.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('[data-action="remove-edit-line"]');
+        if (removeBtn) {
+            const line = editingIssueLines.find(l => l.itemId === removeBtn.dataset.itemId);
+            if (line) {
+                line.removed = true;
+                renderEditIssueLines();
+            }
+            return;
+        }
+
+        const restoreBtn = e.target.closest('[data-action="restore-edit-line"]');
+        if (restoreBtn) {
+            const line = editingIssueLines.find(l => l.itemId === restoreBtn.dataset.itemId);
+            if (line) {
+                line.removed = false;
+                renderEditIssueLines();
+            }
+            return;
+        }
+
+        const applyCostBtn = e.target.closest('[data-action="apply-current-cost"]');
+        if (applyCostBtn) {
+            const line = editingIssueLines.find(l => l.itemId === applyCostBtn.dataset.itemId);
+            if (line && line.currentCatalogCost !== null && line.currentCatalogCost !== undefined) {
+                line.costPrice = Number(line.currentCatalogCost);
+                renderEditIssueLines();
+            }
+        }
+    });
+
+    saveBtn?.addEventListener('click', async () => {
+        if (!editingIssueDoc) return;
+        const reason = reasonInput?.value || '';
+        const built = buildEditInternalIssueRpcPayload({
+            documentId: editingIssueDoc.id,
+            reason,
+            lines: editingIssueLines
+        });
+
+        if (!built.ok) {
+            alert(built.error);
+            if (!String(reason).trim()) reasonInput?.focus();
+            return;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+        try {
+            const { error } = await supabaseClient.rpc('edit_internal_issue_document_atomic', built.rpcArgs);
+            if (error) throw error;
+
+            alert(`Đã cập nhật phiếu xuất ${editingIssueDoc.document_code} thành công!`);
+            closeModal();
+            await loadInternalIssuesData();
+            await loadInventory();
+        } catch (err) {
+            console.error('Lỗi sửa phiếu xuất:', err);
+            alert(`Sửa phiếu xuất thất bại: ${err.message}`);
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+        }
+    });
+}
+
 // =============================================
 // MODULE XUẤT NỘI BỘ — Khởi tạo sau DOMContentLoaded
 // =============================================
 function initInternalIssueModule() {
+    initEditInternalIssueModal();
 
     let internalIssueSearchTimeout;
     // Bind search filter for internal issues history
@@ -2115,6 +2389,18 @@ function initInternalIssueModule() {
     const detailModal = document.getElementById('issueDetailModal');
 
     document.getElementById('internalIssuesTableBody')?.addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('[data-action="edit-issue-doc"]');
+        if (editBtn) {
+            e.stopPropagation();
+            try {
+                await openEditInternalIssueModal(editBtn.dataset.id);
+            } catch (err) {
+                console.error('Lỗi mở modal sửa phiếu xuất:', err);
+                alert(`Không thể mở sửa phiếu xuất: ${err.message}`);
+            }
+            return;
+        }
+
         const cancelBtn = e.target.closest('[data-action="cancel-issue-doc"]');
         if (cancelBtn) {
             e.stopPropagation();
@@ -2623,6 +2909,13 @@ function initDocumentManagementModule() {
                 }
             }
 
+            const editFromDetailBtn = document.getElementById('openEditFromDetailBtn');
+            if (editFromDetailBtn) {
+                const canEditIssue = doc.document_type === 'internal_use' && doc.status === 'confirmed';
+                editFromDetailBtn.classList.toggle('hidden', !canEditIssue);
+                editFromDetailBtn.dataset.docId = canEditIssue ? doc.id : '';
+            }
+
             docDetailModal.classList.remove('hidden');
         }
     };
@@ -2650,6 +2943,17 @@ function initDocumentManagementModule() {
     const closeDocDetail = () => {
         if (docDetailModal) docDetailModal.classList.add('hidden');
     };
+    document.getElementById('openEditFromDetailBtn')?.addEventListener('click', async (e) => {
+        const docId = e.currentTarget?.dataset?.docId;
+        if (!docId) return;
+        closeDocDetail();
+        try {
+            await openEditInternalIssueModal(docId);
+        } catch (err) {
+            console.error('Lỗi mở sửa phiếu từ chi tiết:', err);
+            alert(`Không thể mở sửa phiếu xuất: ${err.message}`);
+        }
+    });
     document.getElementById('closeDocDetailBtn')?.addEventListener('click', closeDocDetail);
     document.getElementById('closeDocDetailBtn2')?.addEventListener('click', closeDocDetail);
 }
