@@ -111,3 +111,18 @@ test('migration isolates permissions, retains removed rows, uses atomic lease an
     expect(sql).toContain('TO service_role;');
     expect(sql).toContain('can_access_ecommerce_reconciliation() IS NOT TRUE');
 });
+
+test('reconciliation UI parses Shopee order dates and renders date/shipping/receive columns', () => check(`
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import { parseShopeeOrderDate } from './js/features/pos/ecommerceReconciliationUI.js';
+
+    assert.equal(parseShopeeOrderDate('261202SFG9B9F4'), '02/12/2026');
+    assert.equal(parseShopeeOrderDate('2610314FUR0NXN'), '31/10/2026');
+    assert.equal(parseShopeeOrderDate('INVALID'), null);
+
+    const uiSrc = fs.readFileSync('./js/features/pos/ecommerceReconciliationUI.js', 'utf8');
+    assert.equal(uiSrc.includes('Ngày đặt / Phát hiện'), true);
+    assert.equal(uiSrc.includes('Chiều giao & Trạng thái sàn'), true);
+    assert.equal(uiSrc.includes('data-recon-receive'), true);
+`));

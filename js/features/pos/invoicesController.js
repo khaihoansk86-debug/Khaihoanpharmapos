@@ -501,7 +501,11 @@ function updateReconciliationVisibility() {
 
 function initEcommerceReturnControls() {
     const reconciliationRoot = document.getElementById('ecommerceReconciliationWrapper');
-    if (reconciliationRoot) reconciliationView = createReconciliationView(reconciliationRoot, reconciliationService);
+    if (reconciliationRoot) {
+        reconciliationView = createReconciliationView(reconciliationRoot, reconciliationService, {
+            onCreateReturn: ({ trackingCode, orderCode }) => openEcommerceReturnModal({ trackingCode, orderCode })
+        });
+    }
     document.getElementById('btnEcommerceReconciliation')?.addEventListener('click', () => setEcommerceSection('reconciliation'));
     document.getElementById('btnEcommerceShipments')?.addEventListener('click', () => setEcommerceSection('shipments'));
     document.getElementById('btnEcommerceReturns')?.addEventListener('click', () => setEcommerceSection('returns'));
@@ -540,7 +544,7 @@ function initEcommerceReturnControls() {
     });
 }
 
-function openEcommerceReturnModal() {
+function openEcommerceReturnModal(prefill = null) {
     ecommerceReturnLines = [];
     ecommerceReturnSearchResults = [];
     document.getElementById('ecommerceReturnForm')?.reset();
@@ -548,10 +552,19 @@ function openEcommerceReturnModal() {
     const creatorInput = document.getElementById('ecommerceReturnCreatedBy');
     if (receivedInput) receivedInput.value = localDateTimeInputValue();
     if (creatorInput) creatorInput.value = getCurrentUserName();
+    const isPrefill = prefill && typeof prefill === 'object' && !(prefill instanceof Event);
+    if (isPrefill) {
+        const trackingInput = document.getElementById('ecommerceReturnTrackingCode');
+        const platformInput = document.getElementById('ecommerceReturnPlatform');
+        const noteInput = document.getElementById('ecommerceReturnNote');
+        if (trackingInput && prefill.trackingCode) trackingInput.value = prefill.trackingCode;
+        if (platformInput) platformInput.value = 'Shopee';
+        if (noteInput && prefill.orderCode) noteInput.value = `Đơn Shopee ${prefill.orderCode}`;
+    }
     document.getElementById('ecommerceReturnProductResults')?.classList.add('hidden');
     renderEcommerceReturnLines();
     document.getElementById('ecommerceReturnModal')?.classList.remove('hidden');
-    setTimeout(() => document.getElementById('ecommerceReturnTrackingCode')?.focus(), 50);
+    setTimeout(() => document.getElementById(isPrefill && prefill.trackingCode ? 'ecommerceReturnProductSearch' : 'ecommerceReturnTrackingCode')?.focus(), 50);
 }
 
 function closeEcommerceReturnModal() {
