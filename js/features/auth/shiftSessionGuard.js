@@ -151,14 +151,36 @@ export function shouldEnforceShiftAccount({ pageType = '', pathname = '' } = {})
 
 export async function resolveActiveShiftNow(client, now = new Date()) {
     if (!client?.from) return null;
-    const dateKey = vietnamDateKey(now);
-    const { data, error } = await client
-        .from('employee_shifts')
-        .select('id, employee_id, shift_date, shift_name, start_time, end_time, status, is_closed')
-        .eq('shift_date', dateKey)
-        .eq('status', 'worked');
-    if (error) return null;
-    return findActiveShiftForTime(data || [], now);
+    try {
+        const dateKey = vietnamDateKey(now);
+        const { data, error } = await client
+            .from('employee_shifts')
+            .select('id, employee_id, shift_date, shift_name, start_time, end_time, status, is_closed')
+            .eq('shift_date', dateKey)
+            .eq('status', 'worked');
+        if (error) return null;
+        return findActiveShiftForTime(data || [], now);
+    } catch {
+        return null;
+    }
+}
+
+export async function syncShiftSwitchOverrideForSession(
+    client,
+    employee,
+    { now = new Date(), activeShift: providedShift = null } = {},
+    storage = globalThis.localStorage
+) {
+    if (!employee?.id) {
+        clearShiftSwitchOverride(storage);
+        return null;
+    }
+    const activeShift = providedShift || await resolveActiveShiftNow(client, now);
+    if (activeShift?.employee_id && String(employee.id) !== String(activeShift.employee_id)) {
+        return saveShiftSwitchOverride({ activeShift, employeeId: employee.id, now }, storage);
+    }
+    clearShiftSwitchOverride(storage);
+    return null;
 }
 
 export async function promptForActiveShiftEmployee({

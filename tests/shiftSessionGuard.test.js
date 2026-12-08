@@ -197,10 +197,31 @@ describe('automatic POS shift account prompt', () => {
             clearShiftSwitchOverride(overrideStorage);
             assert.equal(mem.size, 0);
 
+            const { syncShiftSwitchOverrideForSession } = await import('./js/features/auth/shiftSessionGuard.js');
+            const synced = await syncShiftSwitchOverrideForSession(
+                makeClient([morningShift, afternoonShift]),
+                { id: 'admin', role: 'admin' },
+                { now: new Date('2026-12-08T03:00:00Z') },
+                overrideStorage
+            );
+            assert.equal(synced.employeeId, 'admin');
+            const matchedSync = await syncShiftSwitchOverrideForSession(
+                makeClient([morningShift, afternoonShift]),
+                { id: 'long', role: 'manager' },
+                { now: new Date('2026-12-08T03:00:00Z') },
+                overrideStorage
+            );
+            assert.equal(matchedSync, null);
+            assert.equal(mem.size, 0);
+
             const layoutSrc = fs.readFileSync('./js/components/layout.js', 'utf8');
             assert.equal(layoutSrc.includes('sortEmployeesForShiftSwitch(employees, options.targetEmployeeId)'), true);
             assert.equal(layoutSrc.includes('Làm thay ca'), true);
+            assert.equal(layoutSrc.includes('btnContinueWithCurrentAdmin'), true);
             assert.equal(layoutSrc.includes('employees.filter(emp => String(emp.id) === String(options.targetEmployeeId))'), false);
+
+            const loginSrc = fs.readFileSync('./js/features/auth/loginController.js', 'utf8');
+            assert.equal(loginSrc.includes('syncShiftSwitchOverrideForSession(supabase, data)'), true);
         `);
     });
 });

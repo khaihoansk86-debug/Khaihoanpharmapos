@@ -10,9 +10,9 @@ import {
     clearShiftSwitchOverride,
     promptForActiveShiftEmployee,
     resolveActiveShiftNow,
-    saveShiftSwitchOverride,
     shouldEnforceShiftAccount,
-    sortEmployeesForShiftSwitch
+    sortEmployeesForShiftSwitch,
+    syncShiftSwitchOverrideForSession
 } from '../features/auth/shiftSessionGuard.js';
 import { fetchEmployeeAccountDirectory } from '../features/employees/employeeDirectoryService.js';
 /**
@@ -484,7 +484,7 @@ export async function initLayout(pageType = 'admin', activeTab = 'products') {
     // Đăng ký Service Worker cho Offline Mode
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js?v=20261208a')
+            navigator.serviceWorker.register('/sw.js?v=20261208b')
 
                 .then(reg => console.log('SW: Đã đăng ký thành công', reg.scope))
 
@@ -979,9 +979,14 @@ window.openQuickUserSwitchModal = async function(options = {}) {
                 </div>
             </div>
             ${isMandatory && currentUser?.role === 'admin' ? `
-            <div class="border-t border-slate-100 dark:border-slate-800 pt-3 flex items-center justify-between text-[11px]">
-                <span class="text-slate-400 font-medium">Quản trị viên cần sửa lịch / kết ca?</span>
-                <a href="employees.html" class="font-black text-blue-600 hover:underline">Mở Quản lý Ca →</a>
+            <div class="border-t border-slate-100 dark:border-slate-800 pt-3 flex flex-col gap-2">
+                <button type="button" id="btnContinueWithCurrentAdmin" class="w-full py-2.5 px-4 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-user-shield text-blue-500"></i> Tiếp tục dùng Admin (${currentUser.name || 'Quản trị'}) để xử lý việc
+                </button>
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-400 font-medium">Hoặc chỉnh lịch / kết ca trực?</span>
+                    <a href="employees.html" class="font-black text-blue-600 hover:underline">Mở Quản lý Ca →</a>
+                </div>
             </div>` : ''}
         </div>
     `;
@@ -1001,6 +1006,16 @@ window.openQuickUserSwitchModal = async function(options = {}) {
     const btnConfirm = document.getElementById('btnConfirmQuickSwitch');
     const btnCancel = document.getElementById('btnCancelQuickSwitch');
     const btnTogglePass = document.getElementById('btnToggleQuickSwitchPass');
+    const btnContinueAdmin = document.getElementById('btnContinueWithCurrentAdmin');
+
+    if (btnContinueAdmin && currentUser?.id) {
+        btnContinueAdmin.onclick = async () => {
+            await syncShiftSwitchOverrideForSession(supabaseClient, currentUser, {
+                activeShift: options.activeShift || null
+            });
+            modal.remove();
+        };
+    }
 
     let selectedEmp = null;
     let autoTargetButton = null;
@@ -1103,15 +1118,7 @@ window.openQuickUserSwitchModal = async function(options = {}) {
             if (!activeShift && shouldEnforceShiftAccount({ pathname: window.location?.pathname || '' })) {
                 activeShift = await resolveActiveShiftNow(supabaseClient);
             }
-            if (activeShift?.employee_id) {
-                if (String(data.id) === String(activeShift.employee_id)) {
-                    clearShiftSwitchOverride();
-                } else {
-                    saveShiftSwitchOverride({ activeShift, employeeId: data.id });
-                }
-            } else {
-                clearShiftSwitchOverride();
-            }
+            await syncShiftSwitchOverrideForSession(supabaseClient, data, { activeShift });
 
             localStorage.setItem('pos_user', JSON.stringify(data));
             window.location.reload();

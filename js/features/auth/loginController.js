@@ -7,7 +7,7 @@ import {
     verifyAuthenticatedEmployeeSession
 } from './employeeAuthSessionGuard.js';
 import {
-    clearShiftSwitchOverride
+    syncShiftSwitchOverrideForSession
 } from './shiftSessionGuard.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -49,9 +49,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // Lưu thông tin người dùng vào localStorage để duy trì phiên
-            clearShiftSwitchOverride();
+            // Ghi nhận phiên đăng nhập chủ động cho ca hiện tại (tránh bị popup ca khóa lại)
             sessionStorage.removeItem('pos_shift_switch_prompt');
+            await syncShiftSwitchOverrideForSession(supabase, data);
             localStorage.setItem('pos_user', JSON.stringify(data));
 
             // Ghi log đăng nhập (không throw lỗi nếu log thất bại)
