@@ -33,8 +33,22 @@ export function classifyEcommerceReturnCategory(row = {}) {
     return RETURN_CATEGORY_META.other;
 }
 
+export function isNotionFollowupReceived(sourceFollowup = '') {
+    const label = String(sourceFollowup || '').trim().toLocaleLowerCase('vi');
+    return label === 'đã nhận lại hàng' || label === 'đã nhận' || label === 'đã xử lý';
+}
+
 export function isEcommerceReturnReceived(row = {}) {
-    return row?.status === 'matched' || row?.followup?.status === 'resolved';
+    return row?.status === 'matched'
+        || row?.followup?.status === 'resolved'
+        || isNotionFollowupReceived(row?.source?.source_followup)
+        || (row?.source === null && (row?.receipts || []).some(r => r.status === 'completed'));
+}
+
+export function isEcommerceReturnPending(row = {}) {
+    return Boolean(row?.source)
+        && row?.source?.source_missing !== true
+        && !isEcommerceReturnReceived(row);
 }
 
 // Notion has no item quantities: matching never asserts contents or modifies stock.
@@ -86,7 +100,7 @@ export function filterReconciliationRows(rows, { search = '', shop = '', status 
     return rows.filter(row => {
         let matchesStatus = true;
         if (status === 'pending_receive') {
-            matchesStatus = !isEcommerceReturnReceived(row);
+            matchesStatus = isEcommerceReturnPending(row);
         } else if (status === 'received') {
             matchesStatus = isEcommerceReturnReceived(row);
         } else if (status === 'attention') {

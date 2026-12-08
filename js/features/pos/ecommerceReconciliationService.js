@@ -26,5 +26,26 @@ export const reconciliationService = {
         const result = await response.json().catch(() => { throw new Error('API đồng bộ Notion chưa sẵn sàng trên máy chủ.'); });
         if (!response.ok) throw new Error(result.error || 'Đồng bộ Notion thất bại.');
         return result;
+    },
+    async markNotionFollowup(pageId, followupLabel = 'Đã nhận lại hàng') {
+        if (!supabaseClient) throw new Error('Supabase chưa được kết nối.');
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error || !data?.session?.access_token) throw new Error('Vui lòng đăng nhập lại.');
+        const response = await fetch('/api/ecommerce-return-sync', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${data.session.access_token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                action: 'update_followup',
+                pageId,
+                followupLabel
+            }),
+            signal: AbortSignal.timeout(20000)
+        });
+        const result = await response.json().catch(() => { throw new Error('API cập nhật Notion chưa sẵn sàng trên máy chủ.'); });
+        if (!response.ok) throw new Error(result.error || 'Cập nhật Notion thất bại.');
+        return result;
     }
 };

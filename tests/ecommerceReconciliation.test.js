@@ -99,6 +99,51 @@ test('sync API enforces verified active employee access and separate cron authen
     assert.equal((await call('DELETE','fake')).status,405);
 `));
 
+test('updateNotionReturnFollowup updates Notion Xử lý select and Supabase cache', () => check(`
+    import assert from 'node:assert/strict';
+    import { updateNotionReturnFollowup } from './server/notionReturnSync.js';
+    import { createReconciliationSyncHandler } from './api/ecommerce-return-sync.js';
+
+    const patches = [];
+    const dbUpdates = [];
+    const client = {
+        auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
+        from: (table) => table === 'employees'
+            ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { status: 'active', role: 'staff', permissions: ['access_invoices'] } }) }) }) }
+            : { update: (payload) => ({ eq: async (col, val) => { dbUpdates.push({ table, payload, col, val }); return { error: null }; } }) }
+    };
+
+    const res1 = await updateNotionReturnFollowup(client, {
+        token: 'notion-fixture',
+        pageId: '42c70655-a9aa-81fc-a8c2-c307e4b62b0c',
+        followupLabel: 'Đã nhận lại hàng',
+        fetchImpl: async (url, opts) => {
+            patches.push({ url, opts });
+            return { ok: true, json: async () => ({}) };
+        }
+    });
+    assert.equal(res1.ok, true);
+    assert.equal(patches[0].opts.method, 'PATCH');
+    assert.equal(JSON.parse(patches[0].opts.body).properties['Xử lý'].select.name, 'Đã nhận lại hàng');
+    assert.equal(dbUpdates[0].payload.source_followup, 'Đã nhận lại hàng');
+
+    let calledUpdate = null;
+    const handler = createReconciliationSyncHandler({
+        createClient: () => client,
+        updateFollowup: async (_c, args) => { calledUpdate = args; return { ok: true, ...args }; },
+        env: { NOTION_RETURN_TOKEN: 'notion-fixture', CRON_SECRET: 'cron' }
+    });
+    let status, body;
+    await handler({
+        method: 'POST',
+        headers: { authorization: 'Bearer fake' },
+        body: { action: 'update_followup', pageId: '42c70655-a9aa-81fc-a8c2-c307e4b62b0c', followupLabel: 'Đã nhận lại hàng' }
+    }, { setHeader(){}, status(n){ status = n; return this; }, json(b){ body = b; } });
+    assert.equal(status, 200);
+    assert.equal(calledUpdate.followupLabel, 'Đã nhận lại hàng');
+    assert.equal(body.ok, true);
+`));
+
 test('migration isolates permissions, retains removed rows, uses atomic lease and idempotent concurrent notes without touching stock', () => {
     const sql = fs.readFileSync('supabase/migrations/106_ecommerce_return_reconciliation.sql', 'utf8');
     expect(sql).not.toMatch(/(?:UPDATE|INSERT INTO|DELETE FROM|ALTER TABLE)\s+public\.(?:orders|order_items|ecommerce_returns|ecommerce_return_items|product_batches|inventory_movements)\b/i);
@@ -129,8 +174,15 @@ test('reconciliation UI parses Shopee order dates and renders date/shipping/1-cl
     const pendingSource = { id: 'n1', tracking_code: 'SPX01', shop: 'shop', order_code: '261202SFG9B9F4', shipping_status: 'Đã hủy', marketplace_status: '-' };
     const tickedSource = { id: 'n2', tracking_code: 'SPX02', shop: 'shop', order_code: '2611221GEKWKQ7', shipping_status: 'Giao hàng không thành công', marketplace_status: 'Người mua đang trả hàng' };
     const customerReturnSource = { id: 'n3', tracking_code: 'SPX03', shop: 'shop', order_code: '261106K11E8D0J', shipping_status: 'Đã giao', marketplace_status: 'Người mua đang trả hàng' };
+    const notionDoneSource = { id: 'n4', tracking_code: 'SPX04', shop: 'shop', order_code: '2611137DAK03W9', shipping_status: 'Đã giao', source_followup: 'Đã nhận lại hàng' };
+    const oldPosOnlyReceipt = { id: 'r-old', tracking_code: 'SPXOLD', ecommerce_platform: 'Shopee', status: 'completed', return_code: 'ECR-OLD' };
     const tickedEvent = { id: 'ev1', sequence: 1, case_key: 'notion:n2', status: 'resolved', actor_name: 'Hùng', created_at: '2026-12-08T03:00:00Z' };
-    const rows = reconcileEcommerceReturns({ sources: [pendingSource, tickedSource, customerReturnSource], receipts: [], events: [tickedEvent] });
+    const rows = reconcileEcommerceReturns({
+        sources: [pendingSource, tickedSource, customerReturnSource, notionDoneSource],
+        receipts: [oldPosOnlyReceipt],
+        events: [tickedEvent],
+        sync: { last_success_at: '2026-12-08T03:00:00Z' }
+    });
 
     const { classifyEcommerceReturnCategory } = await import('./js/features/pos/ecommerceReconciliationRules.js');
     assert.equal(classifyEcommerceReturnCategory(rows[0]).key, 'cancelled');
@@ -139,9 +191,11 @@ test('reconciliation UI parses Shopee order dates and renders date/shipping/1-cl
 
     assert.equal(isEcommerceReturnReceived(rows[0]), false);
     assert.equal(isEcommerceReturnReceived(rows[1]), true);
+    assert.equal(isEcommerceReturnReceived(rows[3]), true); // Marked "Đã nhận lại hàng" on Notion
+    assert.equal(isEcommerceReturnReceived(rows[4]), true); // Old POS receipt does not pollute Chờ nhận hoàn
     assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive' }).map(r => r.tracking_code), ['SPX01', 'SPX03']);
     assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive', category: 'customer_return' }).map(r => r.tracking_code), ['SPX03']);
-    assert.deepEqual(filterReconciliationRows(rows, { status: 'received' }).map(r => r.tracking_code), ['SPX02']);
+    assert.deepEqual(filterReconciliationRows(rows, { status: 'received' }).map(r => r.tracking_code), ['SPX02', 'SPX04', 'SPXOLD']);
 
     const uiSrc = fs.readFileSync('./js/features/pos/ecommerceReconciliationUI.js', 'utf8');
     assert.equal(uiSrc.includes('Ngày đặt / Phát hiện'), true);

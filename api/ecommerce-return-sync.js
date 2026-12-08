@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createEmployeeAuthAdminClient, sendNoStore } from './employee-auth-api-service.js';
-import { syncNotionReturns } from '../server/notionReturnSync.js';
+import { syncNotionReturns, updateNotionReturnFollowup } from '../server/notionReturnSync.js';
 
 export function canReadReconciliation(employee) {
     if (employee?.status !== 'active') return false;
@@ -15,7 +15,21 @@ export function isCronToken(token, secret) {
     return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function createReconciliationSyncHandler({ createClient = createEmployeeAuthAdminClient, sync = syncNotionReturns, env = process.env } = {}) {
+function parseJsonBody(rawBody) {
+    if (!rawBody) return {};
+    if (typeof rawBody === 'object' && !Array.isArray(rawBody)) return rawBody;
+    if (typeof rawBody === 'string') {
+        try { return JSON.parse(rawBody); } catch { return {}; }
+    }
+    return {};
+}
+
+export function createReconciliationSyncHandler({
+    createClient = createEmployeeAuthAdminClient,
+    sync = syncNotionReturns,
+    updateFollowup = updateNotionReturnFollowup,
+    env = process.env
+} = {}) {
     return async (req, res) => {
         if (!['GET', 'POST'].includes(req.method)) {
             res.setHeader('Allow', 'GET, POST');
@@ -26,7 +40,7 @@ export function createReconciliationSyncHandler({ createClient = createEmployeeA
         const client = createClient();
         if (!client) return sendNoStore(res, 503, { error: 'Chưa cấu hình kết nối backend.' });
         try {
-            // Scheduled GET is reserved for CRON_SECRET; user-triggered sync is POST.
+            // Scheduled GET is reserved for CRON_SECRET; user-triggered sync/update is POST.
             if (req.method === 'GET') {
                 if (!isCronToken(token, env.CRON_SECRET)) return sendNoStore(res, 401, { error: 'Unauthorized' });
             } else {
@@ -35,7 +49,23 @@ export function createReconciliationSyncHandler({ createClient = createEmployeeA
                 const profile = await client.from('employees').select('role,status,permissions').eq('auth_user_id', data.user.id).maybeSingle();
                 if (profile.error || !canReadReconciliation(profile.data)) return sendNoStore(res, 403, { error: 'Không có quyền xem hóa đơn.' });
             }
-            if (!env.NOTION_RETURN_TOKEN) return sendNoStore(res, 503, { error: 'Chưa cấu hình quyền đọc Notion trên backend.' });
+            if (!env.NOTION_RETURN_TOKEN) return sendNoStore(res, 503, { error: 'Chưa cấu hình quyền đọc/ghi Notion trên backend.' });
+
+            const body = req.method === 'POST' ? parseJsonBody(req.body) : {};
+            if (req.method === 'POST' && body.action === 'update_followup') {
+                try {
+                    const updated = await updateFollowup(client, {
+                        token: env.NOTION_RETURN_TOKEN,
+                        pageId: body.pageId,
+                        followupLabel: body.followupLabel || 'Đã nhận lại hàng'
+                    });
+                    return sendNoStore(res, 200, updated);
+                } catch (err) {
+                    const statusCode = /INVALID_/.test(err?.message || '') ? 400 : 502;
+                    return sendNoStore(res, statusCode, { error: `Chưa cập nhật được trạng thái sang Notion (${err?.message || 'lỗi mạng'}).` });
+                }
+            }
+
             const result = await sync(client, { token: env.NOTION_RETURN_TOKEN });
             return sendNoStore(res, result.busy ? 202 : 200, result);
         } catch {

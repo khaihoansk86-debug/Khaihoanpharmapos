@@ -2,7 +2,9 @@ import {
     classifyEcommerceReturnCategory,
     reconcileEcommerceReturns,
     filterReconciliationRows,
+    isEcommerceReturnPending,
     isEcommerceReturnReceived,
+    isNotionFollowupReceived,
     RECONCILIATION_LABELS,
     RETURN_CATEGORY_META,
     FOLLOWUP_LABELS
@@ -76,8 +78,8 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
         const activeStatus = el('[data-recon-status]').value;
         const activeCategory = el('[data-recon-category]').value;
         const summaryCards = [
-            ['pending_receive', 'Chờ nhận hoàn', rows.filter(r => !isEcommerceReturnReceived(r)).length],
-            ['received', 'Đã nhận về shop', rows.filter(r => isEcommerceReturnReceived(r)).length],
+            ['pending_receive', 'Chờ nhận hoàn', rows.filter(r => isEcommerceReturnPending(r)).length],
+            ['received', 'Đã nhận / Có phiếu', rows.filter(r => isEcommerceReturnReceived(r)).length],
             ['review', 'Cần kiểm tra', rows.filter(r => r.status === 'review').length],
             ['', 'Tất cả đơn', rows.length]
         ];
@@ -99,19 +101,23 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
             const shipStatus = row.source?.shipping_status || '';
             const shipPill = shipStatus ? `<span class="recon-ship ${shippingBadgeClass(shipStatus)}">${esc(shipStatus)}</span>` : '';
             const mktStatus = row.source?.marketplace_status && row.source.marketplace_status !== '-' ? `<div class="recon-sub">${esc(row.source.marketplace_status)}</div>` : '';
-            const isTickedReceived = row.followup?.status === 'resolved';
+            const isNotionDone = isNotionFollowupReceived(row.source?.source_followup);
+            const isTickedReceived = row.followup?.status === 'resolved' || isNotionDone;
             const isMatchedReceipt = row.status === 'matched';
             const receivedInfo = isTickedReceived
-                ? `<span class="recon-ship recon-matched">✓ Đã nhận</span><div class="recon-sub">${esc(row.followup?.actor_name || 'Nhân viên')} · ${esc(shortDate(row.followup?.created_at))}</div>`
+                ? `<span class="recon-ship recon-matched">✓ Đã nhận</span><div class="recon-sub">${esc(row.followup?.actor_name || 'Notion: ' + (row.source?.source_followup || 'Đã nhận lại hàng'))}${row.followup?.created_at ? ' · ' + esc(shortDate(row.followup.created_at)) : ''}</div>`
                 : isMatchedReceipt
                     ? `<span class="recon-ship recon-matched">✓ Đã có phiếu</span><div class="recon-sub">${row.receipts.map(r => esc(r.return_code)).join(', ')}</div>`
-                    : `<span class="recon-sub">Chưa nhận về shop</span>${row.followup?.note ? `<div class="recon-sub" title="${esc(row.followup.note)}">Ghi chú: ${esc(row.followup.note.slice(0, 60))}${row.followup.note.length > 60 ? '…' : ''}</div>` : ''}`;
+                    : (row.source === null && row.receipts.some(r => r.status === 'completed')
+                        ? `<span class="recon-ship recon-matched">✓ Phiếu POS cũ</span><div class="recon-sub">${row.receipts.map(r => esc(r.return_code)).join(', ')}</div>`
+                        : `<span class="recon-sub">Chưa nhận về shop</span>${row.followup?.note ? `<div class="recon-sub" title="${esc(row.followup.note)}">Ghi chú: ${esc(row.followup.note.slice(0, 60))}${row.followup.note.length > 60 ? '…' : ''}</div>` : ''}`);
             const statusText = isTickedReceived ? 'Đã nhận hàng hoàn' : RECONCILIATION_LABELS[row.status];
             const statusCss = isTickedReceived ? 'matched' : row.status;
-            const rowFrameClass = `recon-row recon-row-${category.key}${(isTickedReceived || isMatchedReceipt) ? ' recon-row-received' : ''}`;
-            const actionButton = !isTickedReceived && !isMatchedReceipt
+            const rowFrameClass = `recon-row recon-row-${category.key}${(isTickedReceived || isMatchedReceipt || isEcommerceReturnReceived(row)) ? ' recon-row-received' : ''}`;
+            const canTickReceived = Boolean(row.source) && !isTickedReceived && !isMatchedReceipt;
+            const actionButton = canTickReceived
                 ? `<button type="button" class="recon-btn-received" data-recon-mark-received="${esc(row.case_key)}"><i class="fa-regular fa-square-check"></i> Tick đã nhận</button>`
-                : (isTickedReceived
+                : (isTickedReceived && row.source
                     ? `<button type="button" class="recon-btn-unmark" data-recon-unmark-received="${esc(row.case_key)}">Bỏ tick</button>`
                     : '');
 
@@ -248,7 +254,7 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
         if (!row) return;
         const origHtml = button.innerHTML;
         button.disabled = true;
-        button.textContent = 'Đang lưu...';
+        button.textContent = 'Đang đồng bộ...';
         try {
             const detail = await service.detail(caseKey);
             await service.save({
@@ -260,11 +266,28 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
                     : 'Hoàn tác: đánh dấu lại là chưa nhận hàng',
                 p_expected_id: detail.latest_id || null
             });
+
+            let notionWarning = '';
+            if (row.source?.id && typeof service.markNotionFollowup === 'function') {
+                try {
+                    await service.markNotionFollowup(
+                        row.source.id,
+                        markReceived ? 'Đã nhận lại hàng' : 'Chưa xử lý'
+                    );
+                } catch (notionErr) {
+                    notionWarning = notionErr?.message || 'Lỗi đồng bộ Notion';
+                }
+            }
+
             await load();
             const label = row.source?.order_code || row.tracking_code || caseKey;
-            message(markReceived
-                ? `Đã tick Đã nhận đơn ${label} (${row.tracking_code || '—'}).`
-                : `Đã chuyển đơn ${label} về trạng thái Chờ nhận.`);
+            if (notionWarning) {
+                message(`Đã lưu POS đơn ${label}, nhưng chưa cập nhật được Notion (${notionWarning}).`);
+            } else {
+                message(markReceived
+                    ? `Đã tick Đã nhận đơn ${label} và đồng bộ sang Notion ("Đã nhận lại hàng").`
+                    : `Đã bỏ tick đơn ${label} và đồng bộ sang Notion ("Chưa xử lý").`);
+            }
             if (markReceived && typeof onMarkedReceived === 'function') {
                 onMarkedReceived(row);
             }

@@ -85,6 +85,55 @@ export async function readNotionReturns({ token, fetchImpl = fetch, signal } = {
     return rows;
 }
 
+export const ALLOWED_NOTION_FOLLOWUPS = new Set([
+    'Đã nhận lại hàng',
+    'Chưa xử lý',
+    'Đã báo shipper gửi lại hàng',
+    'Mới'
+]);
+
+export async function updateNotionReturnFollowup(client, {
+    token,
+    pageId,
+    followupLabel = 'Đã nhận lại hàng',
+    fetchImpl = fetch,
+    signal
+} = {}) {
+    if (!token) throw new Error('NOTION_NOT_CONFIGURED');
+    if (!UUID.test(pageId || '')) throw new Error('INVALID_NOTION_PAGE_ID');
+    const cleanLabel = String(followupLabel || '').trim();
+    if (!ALLOWED_NOTION_FOLLOWUPS.has(cleanLabel)) throw new Error('INVALID_NOTION_FOLLOWUP');
+
+    const response = await fetchImpl(`https://api.notion.com/v1/pages/${pageId}`, {
+        method: 'PATCH',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Notion-Version': '2025-09-03',
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            properties: {
+                'Xử lý': { select: { name: cleanLabel } }
+            }
+        }),
+        signal: signal || AbortSignal.timeout(15000)
+    });
+
+    if (!response.ok) {
+        throw new Error(response.status === 429 ? 'NOTION_RATE_LIMITED' : `NOTION_HTTP_${response.status}`);
+    }
+
+    if (client?.from) {
+        const { error: updateErr } = await client
+            .from('ecommerce_return_sources')
+            .update({ source_followup: cleanLabel, synced_at: new Date().toISOString() })
+            .eq('id', pageId);
+        if (updateErr) throw updateErr;
+    }
+
+    return { ok: true, pageId, followupLabel: cleanLabel };
+}
+
 export async function syncNotionReturns(client, { token, fetchImpl = fetch } = {}) {
     if (!token) throw new Error('NOTION_NOT_CONFIGURED');
     const { data: lease, error } = await client.rpc('begin_ecommerce_reconciliation_sync');
