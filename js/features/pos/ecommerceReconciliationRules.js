@@ -45,6 +45,32 @@ export function isEcommerceReturnReceived(row = {}) {
         || (row?.source === null && (row?.receipts || []).some(r => r.status === 'completed'));
 }
 
+export function vietnamMonthKey(value = new Date()) {
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit'
+    }).format(parsed).slice(0, 7);
+}
+
+export function getReconciliationRowMonthKey(row = {}) {
+    const rawDate = row?.source?.detected_at
+        || row?.source?.source_updated_at
+        || row?.receipts?.[0]?.received_at
+        || null;
+    if (rawDate) {
+        const key = vietnamMonthKey(rawDate);
+        if (key) return key;
+    }
+    const orderMatch = String(row?.source?.order_code || '').trim().match(/^(\d{2})(\d{2})\d{2}/);
+    if (orderMatch) {
+        return `${2000 + Number(orderMatch[1])}-${orderMatch[2]}`;
+    }
+    return null;
+}
+
 export function isEcommerceReturnPending(row = {}) {
     return Boolean(row?.source)
         && row?.source?.source_missing !== true
@@ -95,9 +121,10 @@ export function reconcileEcommerceReturns({ sources = [], receipts = [], events 
     });
 }
 
-export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '', category = '' } = {}) {
+export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '', category = '', month = '' } = {}) {
     const term = search.trim().toLocaleLowerCase('vi');
     return rows.filter(row => {
+        if (month && getReconciliationRowMonthKey(row) !== month) return false;
         let matchesStatus = true;
         if (status === 'pending_receive') {
             matchesStatus = isEcommerceReturnPending(row);

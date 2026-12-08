@@ -184,10 +184,22 @@ test('reconciliation UI parses Shopee order dates and renders date/shipping/1-cl
         sync: { last_success_at: '2026-12-08T03:00:00Z' }
     });
 
-    const { classifyEcommerceReturnCategory } = await import('./js/features/pos/ecommerceReconciliationRules.js');
+    const {
+        classifyEcommerceReturnCategory,
+        getReconciliationRowMonthKey,
+        vietnamMonthKey
+    } = await import('./js/features/pos/ecommerceReconciliationRules.js');
     assert.equal(classifyEcommerceReturnCategory(rows[0]).key, 'cancelled');
     assert.equal(classifyEcommerceReturnCategory(rows[1]).key, 'failed_delivery');
     assert.equal(classifyEcommerceReturnCategory(rows[2]).key, 'customer_return');
+
+    assert.equal(vietnamMonthKey(new Date('2026-12-08T03:00:00Z')), '2026-12');
+    assert.equal(getReconciliationRowMonthKey({ source: { order_code: '261202SFG9B9F4', detected_at: '2026-12-04T09:03:00Z' } }), '2026-12');
+    assert.equal(getReconciliationRowMonthKey({ source: { order_code: '2611221GEKWKQ7', detected_at: '2026-11-30T05:11:00Z' } }), '2026-11');
+    assert.deepEqual(filterReconciliationRows([
+        { source: { order_code: '261202SFG9B9F4', detected_at: '2026-12-04T09:03:00Z', shipping_status: 'Đã hủy' }, tracking_code: 'SPX12', receipts: [], status: 'missing_receipt' },
+        { source: { order_code: '2611221GEKWKQ7', detected_at: '2026-11-30T05:11:00Z', shipping_status: 'Đã hủy' }, tracking_code: 'SPX11', receipts: [], status: 'missing_receipt' }
+    ], { status: 'pending_receive', month: '2026-12' }).map(r => r.tracking_code), ['SPX12']);
 
     assert.equal(isEcommerceReturnReceived(rows[0]), false);
     assert.equal(isEcommerceReturnReceived(rows[1]), true);
@@ -203,6 +215,7 @@ test('reconciliation UI parses Shopee order dates and renders date/shipping/1-cl
     assert.equal(uiSrc.includes('data-recon-mark-received'), true);
     assert.equal(uiSrc.includes('data-recon-unmark-received'), true);
     assert.equal(uiSrc.includes('data-recon-cat-filter'), true);
+    assert.equal(uiSrc.includes('data-recon-month'), true);
 
     const invoicesHtml = fs.readFileSync('./pages/invoices.html', 'utf8');
     assert.equal(invoicesHtml.includes('id="btnEcommerceReconciliation"'), false);

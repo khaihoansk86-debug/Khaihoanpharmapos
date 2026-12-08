@@ -2,12 +2,14 @@ import {
     classifyEcommerceReturnCategory,
     reconcileEcommerceReturns,
     filterReconciliationRows,
+    getReconciliationRowMonthKey,
     isEcommerceReturnPending,
     isEcommerceReturnReceived,
     isNotionFollowupReceived,
     RECONCILIATION_LABELS,
     RETURN_CATEGORY_META,
-    FOLLOWUP_LABELS
+    FOLLOWUP_LABELS,
+    vietnamMonthKey
 } from './ecommerceReconciliationRules.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,19 +40,24 @@ function shippingBadgeClass(status = '') {
 
 // DOM-only module: injected service allows exercising real controls without touching production.
 export function createReconciliationView(root, service, { onMarkedReceived = null } = {}) {
+    const currentMonthKey = vietnamMonthKey(new Date());
+    const currentMonthLabel = currentMonthKey
+        ? `${currentMonthKey.slice(5)}/${currentMonthKey.slice(0, 4)}`
+        : 'Tháng này';
     root.innerHTML = `
-        <div class="recon-toolbar"><h3>Đơn hoàn TMĐT · Shopee (đang hoàn về)</h3><div>
+        <div class="recon-toolbar"><h3>Đơn hoàn TMĐT · Shopee (Tháng ${esc(currentMonthLabel)})</h3><div>
             <button type="button" data-recon="reload">Tải lại</button>
             <button type="button" data-recon="sync">Đồng bộ Notion</button></div></div>
-        <p class="recon-hint">Danh sách đơn hoàn đổ từ Notion. Khi hàng hoàn về tới shop, nhân viên dò đúng mã đơn / mã vận đơn rồi bấm <strong>✓ Đã nhận</strong> (không cần tạo phiếu hoàn mới).</p>
+        <p class="recon-hint">Mặc định chỉ hiển thị đơn hoàn phát sinh trong tháng ${esc(currentMonthLabel)}. Khi hàng hoàn về tới shop, nhân viên dò đúng mã rồi bấm <strong>✓ Tick đã nhận</strong> để lưu và đồng bộ lên Notion.</p>
         <p data-recon-sync role="status"></p><p data-recon-message role="status" aria-live="polite"></p>
         <div class="recon-counts" data-recon-counts></div>
         <div class="recon-category-bar" data-recon-categories role="group" aria-label="Phân loại đơn hoàn"></div>
         <div class="recon-filters">
             <label>Dò mã vận đơn / mã đơn<input data-recon-search type="search" autocomplete="off" placeholder="Nhập/quét mã đơn hoặc mã vận đơn..."></label>
+            <label>Kỳ theo dõi<select data-recon-month><option value="${esc(currentMonthKey || '')}" selected>Tháng này (${esc(currentMonthLabel)})</option><option value="">Tất cả các tháng</option></select></label>
             <label>Loại đơn hoàn<select data-recon-category><option value="">Tất cả loại</option><option value="customer_return">Đơn khách trả</option><option value="failed_delivery">Giao thất bại hoàn về</option><option value="cancelled">Đơn hủy</option></select></label>
             <label>Trạng thái nhận<select data-recon-status><option value="pending_receive" selected>Chờ nhận hoàn</option><option value="received">Đã nhận hàng</option><option value="">Tất cả đơn</option>${options(RECONCILIATION_LABELS)}</select></label>
-            <label>Shop<select data-recon-shop><option value="">Tất cả shop</option></select></label>
+            <label class="hidden"><select data-recon-shop><option value="">Tất cả shop</option></select></label>
         </div>
         <div class="recon-table-scroll"><table class="recon-framed-table"><thead><tr><th>Mã vận đơn / Đơn sàn</th><th>Ngày đặt / Phát hiện</th><th>Phân loại & Trạng thái sàn</th><th>Xác nhận nhận hàng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody data-recon-rows></tbody></table></div>
         <div class="recon-toolbar"><span data-recon-page></span><div><button type="button" data-recon="prev">Trước</button><button type="button" data-recon="next">Sau</button></div></div>
@@ -71,23 +78,27 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
     const detailMessage = text => { el('[data-recon-detail-message]').textContent = text; };
 
     function render() {
-        filtered = filterReconciliationRows(rows, { search: el('[data-recon-search]').value, shop: el('[data-recon-shop]').value,
-            status: el('[data-recon-status]').value, category: el('[data-recon-category]').value });
-        const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-        page = Math.min(page, pages);
+        const activeMonth = el('[data-recon-month]').value;
         const activeStatus = el('[data-recon-status]').value;
         const activeCategory = el('[data-recon-category]').value;
+        const monthScopedRows = activeMonth
+            ? rows.filter(r => getReconciliationRowMonthKey(r) === activeMonth)
+            : rows;
+        filtered = filterReconciliationRows(rows, { search: el('[data-recon-search]').value, shop: el('[data-recon-shop]').value,
+            status: activeStatus, category: activeCategory, month: activeMonth });
+        const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        page = Math.min(page, pages);
         const summaryCards = [
-            ['pending_receive', 'Chờ nhận hoàn', rows.filter(r => isEcommerceReturnPending(r)).length],
-            ['received', 'Đã nhận / Có phiếu', rows.filter(r => isEcommerceReturnReceived(r)).length],
-            ['review', 'Cần kiểm tra', rows.filter(r => r.status === 'review').length],
-            ['', 'Tất cả đơn', rows.length]
+            ['pending_receive', 'Chờ nhận hoàn', monthScopedRows.filter(r => isEcommerceReturnPending(r)).length],
+            ['received', 'Đã nhận / Có phiếu', monthScopedRows.filter(r => isEcommerceReturnReceived(r)).length],
+            ['review', 'Cần kiểm tra', monthScopedRows.filter(r => r.status === 'review').length],
+            ['', 'Tất cả đơn', monthScopedRows.length]
         ];
         el('[data-recon-counts]').innerHTML = summaryCards.map(([key, label, count]) =>
             `<button type="button" data-recon-filter="${key}" aria-pressed="${activeStatus === key}"><strong>${count}</strong> ${esc(label)}</button>`).join('');
         el('[data-recon-categories]').innerHTML = ['customer_return', 'failed_delivery', 'cancelled'].map(catKey => {
             const meta = RETURN_CATEGORY_META[catKey];
-            const count = rows.filter(r => classifyEcommerceReturnCategory(r).key === catKey && (!activeStatus || filterReconciliationRows([r], { status: activeStatus }).length > 0)).length;
+            const count = monthScopedRows.filter(r => classifyEcommerceReturnCategory(r).key === catKey && (!activeStatus || filterReconciliationRows([r], { status: activeStatus }).length > 0)).length;
             return `<button type="button" class="recon-cat-pill recon-cat-${catKey}" data-recon-cat-filter="${catKey}" aria-pressed="${activeCategory === catKey}">
                 <span class="recon-cat-dot recon-cat-dot-${catKey}"></span>
                 <span>${esc(meta.label)}</span>
@@ -144,6 +155,17 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
         if (!data || !Array.isArray(data.sources) || !Array.isArray(data.receipts) || !Array.isArray(data.events) || !data.sync) throw new Error('Dữ liệu đối chiếu không hợp lệ.');
         snapshot = data;
         rows = reconcileEcommerceReturns(data);
+        const monthSelect = el('[data-recon-month]');
+        const previousMonth = monthSelect.value;
+        const availableMonths = [...new Set([
+            currentMonthKey,
+            ...rows.map(r => getReconciliationRowMonthKey(r))
+        ].filter(Boolean))].sort().reverse();
+        monthSelect.innerHTML = availableMonths.map(m => {
+            const label = `${m.slice(5)}/${m.slice(0, 4)}`;
+            return `<option value="${esc(m)}">${m === currentMonthKey ? `Tháng này (${label})` : `Tháng ${label}`}</option>`;
+        }).join('') + '<option value="">Tất cả các tháng</option>';
+        monthSelect.value = (previousMonth === '' || availableMonths.includes(previousMonth)) ? previousMonth : (currentMonthKey || '');
         const shop = el('[data-recon-shop]').value;
         const shops = [...new Set(rows.map(r => r.source?.shop).filter(Boolean))].sort();
         el('[data-recon-shop]').innerHTML = '<option value="">Tất cả shop</option>' + shops.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
@@ -344,7 +366,7 @@ export function createReconciliationView(root, service, { onMarkedReceived = nul
             event.preventDefault(); event.returnValue = '';
         }
     });
-    for (const selector of ['[data-recon-search]', '[data-recon-shop]', '[data-recon-status]', '[data-recon-category]']) {
+    for (const selector of ['[data-recon-search]', '[data-recon-month]', '[data-recon-shop]', '[data-recon-status]', '[data-recon-category]']) {
         el(selector).addEventListener(selector.includes('search') ? 'input' : 'change', () => { page = 1; render(); });
     }
     render();

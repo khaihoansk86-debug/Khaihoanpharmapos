@@ -484,7 +484,7 @@ export async function initLayout(pageType = 'admin', activeTab = 'products') {
     // Đăng ký Service Worker cho Offline Mode
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js?v=20261208f')
+            navigator.serviceWorker.register('/sw.js?v=20261208g')
 
                 .then(reg => console.log('SW: Đã đăng ký thành công', reg.scope))
 

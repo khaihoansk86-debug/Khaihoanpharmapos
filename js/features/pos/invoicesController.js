@@ -765,8 +765,16 @@ function renderEcommerceReturns() {
     const dateFrom = document.getElementById('dateFrom')?.value || '';
     const dateTo = document.getElementById('dateTo')?.value || '';
     const status = document.getElementById('statusFilter')?.value || '';
+    const currentMonthPrefix = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit'
+    }).format(new Date()).slice(0, 7);
     const rows = ecommerceReturnRows.filter(row => {
         const receivedKey = String(row.received_at || '').slice(0, 10);
+        const matchesDefaultMonth = ecommerceSection === 'returns' && !dateFrom && !dateTo
+            ? receivedKey.startsWith(currentMonthPrefix)
+            : true;
         const haystack = [
             row.return_code,
             row.tracking_code,
@@ -774,7 +782,8 @@ function renderEcommerceReturns() {
             row.created_by_name,
             ...(row.ecommerce_return_items || []).flatMap(item => [item.product_name, item.product_code, item.batch_number])
         ].filter(Boolean).join(' ').toLocaleLowerCase('vi-VN');
-        return (!keyword || haystack.includes(keyword))
+        return matchesDefaultMonth
+            && (!keyword || haystack.includes(keyword))
             && (!dateFrom || receivedKey >= dateFrom)
             && (!dateTo || receivedKey <= dateTo)
             && (!status || row.status === status);
