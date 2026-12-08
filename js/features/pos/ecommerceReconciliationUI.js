@@ -1,4 +1,10 @@
-import { reconcileEcommerceReturns, filterReconciliationRows, RECONCILIATION_LABELS, FOLLOWUP_LABELS } from './ecommerceReconciliationRules.js';
+import {
+    reconcileEcommerceReturns,
+    filterReconciliationRows,
+    isEcommerceReturnReceived,
+    RECONCILIATION_LABELS,
+    FOLLOWUP_LABELS
+} from './ecommerceReconciliationRules.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có';
@@ -27,29 +33,28 @@ function shippingBadgeClass(status = '') {
 }
 
 // DOM-only module: injected service allows exercising real controls without touching production.
-export function createReconciliationView(root, service, { onCreateReturn = null } = {}) {
+export function createReconciliationView(root, service, { onMarkedReceived = null } = {}) {
     root.innerHTML = `
-        <div class="recon-toolbar"><h3>Đơn hoàn sàn Shopee (từ Notion)</h3><div>
+        <div class="recon-toolbar"><h3>Đơn hoàn TMĐT · Shopee (đang hoàn về)</h3><div>
             <button type="button" data-recon="reload">Tải lại</button>
             <button type="button" data-recon="sync">Đồng bộ Notion</button></div></div>
-        <p class="recon-hint">Dữ liệu hoàn sàn Shopee đổ trực tiếp từ Notion — bấm <strong>Nhận hoàn</strong> trên từng dòng để điền sẵn mã vận đơn và tạo phiếu hoàn kho ngay.</p>
+        <p class="recon-hint">Danh sách đơn hoàn đổ từ Notion. Khi hàng hoàn về tới shop, nhân viên dò đúng mã đơn / mã vận đơn rồi bấm <strong>✓ Đã nhận</strong> (không cần tạo phiếu hoàn mới).</p>
         <p data-recon-sync role="status"></p><p data-recon-message role="status" aria-live="polite"></p>
         <div class="recon-counts" data-recon-counts></div>
         <div class="recon-filters">
-            <label>Tìm mã vận đơn / mã đơn<input data-recon-search type="search" autocomplete="off"></label>
+            <label>Dò mã vận đơn / mã đơn<input data-recon-search type="search" autocomplete="off" placeholder="Nhập/quét mã đơn hoặc mã vận đơn..."></label>
             <label>Shop<select data-recon-shop><option value="">Tất cả shop</option></select></label>
-            <label>Kết quả<select data-recon-status><option value="attention">Cần xử lý</option><option value="">Tất cả</option>${options(RECONCILIATION_LABELS)}</select></label>
+            <label>Trạng thái nhận<select data-recon-status><option value="pending_receive" selected>Chờ nhận hoàn</option><option value="received">Đã nhận hàng</option><option value="">Tất cả đơn</option>${options(RECONCILIATION_LABELS)}</select></label>
             <label>Theo dõi<select data-recon-followup><option value="">Tất cả</option>${options(FOLLOWUP_LABELS)}</select></label>
         </div>
-        <div class="recon-table-scroll"><table><thead><tr><th>Mã vận đơn / Đơn sàn</th><th>Ngày đặt / Phát hiện</th><th>Chiều giao & Trạng thái sàn</th><th>Phiếu POS / Ghi chú</th><th>Kết quả</th><th>Theo dõi</th><th>Thao tác</th></tr></thead><tbody data-recon-rows></tbody></table></div>
+        <div class="recon-table-scroll"><table><thead><tr><th>Mã vận đơn / Đơn sàn</th><th>Ngày đặt / Phát hiện</th><th>Chiều giao & Trạng thái sàn</th><th>Xác nhận nhận hàng</th><th>Trạng thái</th><th>Theo dõi</th><th>Thao tác</th></tr></thead><tbody data-recon-rows></tbody></table></div>
         <div class="recon-toolbar"><span data-recon-page></span><div><button type="button" data-recon="prev">Trước</button><button type="button" data-recon="next">Sau</button></div></div>
         <dialog class="recon-detail" aria-labelledby="recon-detail-title">
-            <div class="recon-toolbar"><h3 id="recon-detail-title">Chi tiết đối chiếu</h3><button type="button" data-recon="close" aria-label="Đóng chi tiết">Đóng</button></div>
+            <div class="recon-toolbar"><h3 id="recon-detail-title">Chi tiết đơn hoàn</h3><button type="button" data-recon="close" aria-label="Đóng chi tiết">Đóng</button></div>
             <div data-recon-detail></div><p data-recon-detail-message role="status" aria-live="polite"></p>
-            <form data-recon-form><label>Theo dõi xử lý<select name="status">${options(FOLLOWUP_LABELS)}</select></label>
+            <form data-recon-form><label>Trạng thái xử lý<select name="status">${options(FOLLOWUP_LABELS)}</select></label>
                 <label>Ghi chú (bắt buộc)<textarea name="note" required maxlength="2000" rows="3"></textarea></label>
-                <p class="recon-hint">“Đã giải quyết” chỉ là ghi chú xử lý, không xác nhận nhận hàng hay thay đổi tồn kho.</p>
-                <button type="submit">Lưu theo dõi</button></form>
+                <button type="submit">Lưu ghi chú</button></form>
             <h4>Lịch sử xử lý</h4><ol data-recon-events></ol><button type="button" data-recon="history" hidden>Xem lịch sử cũ hơn</button>
         </dialog>`;
     const el = selector => root.querySelector(selector);
@@ -65,31 +70,47 @@ export function createReconciliationView(root, service, { onCreateReturn = null 
             status: el('[data-recon-status]').value, followup: el('[data-recon-followup]').value });
         const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
         page = Math.min(page, pages);
-        el('[data-recon-counts]').innerHTML = Object.entries(RECONCILIATION_LABELS).map(([key, label]) =>
-            `<button type="button" data-recon-filter="${key}" aria-pressed="${el('[data-recon-status]').value === key}"><strong>${rows.filter(r => r.status === key).length}</strong> ${esc(label)}</button>`).join('');
+        const activeStatus = el('[data-recon-status]').value;
+        const summaryCards = [
+            ['pending_receive', 'Chờ nhận hoàn', rows.filter(r => !isEcommerceReturnReceived(r)).length],
+            ['received', 'Đã nhận về shop', rows.filter(r => isEcommerceReturnReceived(r)).length],
+            ['review', 'Cần kiểm tra', rows.filter(r => r.status === 'review').length],
+            ['', 'Tất cả đơn', rows.length]
+        ];
+        el('[data-recon-counts]').innerHTML = summaryCards.map(([key, label, count]) =>
+            `<button type="button" data-recon-filter="${key}" aria-pressed="${activeStatus === key}"><strong>${count}</strong> ${esc(label)}</button>`).join('');
         el('[data-recon-rows]').innerHTML = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(row => {
             const orderDate = parseShopeeOrderDate(row.source?.order_code);
             const detectedText = row.source?.detected_at ? shortDate(row.source.detected_at) : (row.receipts[0]?.received_at ? shortDate(row.receipts[0].received_at) : '—');
             const shipStatus = row.source?.shipping_status || '';
             const shipPill = shipStatus ? `<span class="recon-ship ${shippingBadgeClass(shipStatus)}">${esc(shipStatus)}</span>` : '';
             const mktStatus = row.source?.marketplace_status && row.source.marketplace_status !== '-' ? `<div class="recon-sub">${esc(row.source.marketplace_status)}</div>` : '';
-            const receiptSummary = row.receipts.map(r => `${esc(r.return_code)}${r.status === 'cancelled' ? ' (Đã hủy)' : ''}`).join('<br>') || 'Chưa có phiếu';
-            const latestNote = row.followup?.note ? `<div class="recon-sub" title="${esc(row.followup.note)}">Ghi chú: ${esc(row.followup.note.slice(0, 60))}${row.followup.note.length > 60 ? '…' : ''}</div>` : '';
-            const receiveBtn = typeof onCreateReturn === 'function' && row.status === 'missing_receipt' && row.tracking_code
-                ? `<button type="button" class="recon-btn-receive" data-recon-receive="${esc(row.tracking_code)}" data-recon-order="${esc(row.source?.order_code || '')}">Nhận hoàn</button>`
-                : '';
+            const isTickedReceived = row.followup?.status === 'resolved';
+            const isMatchedReceipt = row.status === 'matched';
+            const receivedInfo = isTickedReceived
+                ? `<span class="recon-ship recon-matched">✓ Đã nhận</span><div class="recon-sub">${esc(row.followup?.actor_name || 'Nhân viên')} · ${esc(shortDate(row.followup?.created_at))}</div>`
+                : isMatchedReceipt
+                    ? `<span class="recon-ship recon-matched">✓ Đã có phiếu</span><div class="recon-sub">${row.receipts.map(r => esc(r.return_code)).join(', ')}</div>`
+                    : `<span class="recon-sub">Chưa nhận về shop</span>${row.followup?.note ? `<div class="recon-sub" title="${esc(row.followup.note)}">Ghi chú: ${esc(row.followup.note.slice(0, 60))}${row.followup.note.length > 60 ? '…' : ''}</div>` : ''}`;
+            const statusText = isTickedReceived ? 'Đã nhận hàng hoàn' : RECONCILIATION_LABELS[row.status];
+            const statusCss = isTickedReceived ? 'matched' : row.status;
+            const actionButton = !isTickedReceived && !isMatchedReceipt
+                ? `<button type="button" class="recon-btn-received" data-recon-mark-received="${esc(row.case_key)}"><i class="fa-regular fa-square-check"></i> Tick đã nhận</button>`
+                : (isTickedReceived
+                    ? `<button type="button" class="recon-btn-unmark" data-recon-unmark-received="${esc(row.case_key)}">Bỏ tick</button>`
+                    : '');
 
             return `<tr>
                 <td><strong>${esc(row.tracking_code || 'Thiếu mã')}</strong><div class="recon-sub">${esc(row.source?.order_code || '—')}</div></td>
                 <td>${orderDate ? `<div>Đặt: <strong>${esc(orderDate)}</strong></div>` : ''}<div class="recon-sub">${row.source ? 'Hoàn' : 'POS'}: ${esc(detectedText)}</div></td>
                 <td>${shipPill}${mktStatus}<div class="recon-sub">${esc(row.source?.shop || '—')}</div></td>
-                <td>${receiptSummary}${latestNote}</td>
-                <td><span class="recon-badge recon-${row.status}">${esc(RECONCILIATION_LABELS[row.status])}</span></td>
+                <td>${receivedInfo}</td>
+                <td><span class="recon-badge recon-${statusCss}">${esc(statusText)}</span></td>
                 <td>${esc(FOLLOWUP_LABELS[row.followup?.status || 'open'])}</td>
-                <td><div class="recon-actions">${receiveBtn}<button type="button" data-recon-case="${esc(row.case_key)}">Xem chi tiết</button></div></td>
+                <td><div class="recon-actions">${actionButton}<button type="button" data-recon-case="${esc(row.case_key)}">Xem</button></div></td>
             </tr>`;
         }).join('')
-            || `<tr><td colspan="7">${snapshot ? 'Không có dòng phù hợp bộ lọc.' : 'Chưa tải được dữ liệu đối chiếu.'}</td></tr>`;
+            || `<tr><td colspan="7">${snapshot ? 'Không có đơn hoàn phù hợp bộ lọc.' : 'Chưa tải được danh sách đơn hoàn.'}</td></tr>`;
         el('[data-recon-page]').textContent = `${filtered.length} dòng · Trang ${page}/${pages}`;
         el('[data-recon="prev"]').disabled = page <= 1;
         el('[data-recon="next"]').disabled = page >= pages;
@@ -205,18 +226,51 @@ export function createReconciliationView(root, service, { onCreateReturn = null 
         } finally { saving = false; form.querySelector('button').disabled = false; }
     });
 
+    async function toggleReceivedStatus(caseKey, markReceived, button) {
+        const row = rows.find(r => r.case_key === caseKey);
+        if (!row) return;
+        const origHtml = button.innerHTML;
+        button.disabled = true;
+        button.textContent = 'Đang lưu...';
+        try {
+            const detail = await service.detail(caseKey);
+            await service.save({
+                p_id: crypto.randomUUID(),
+                p_case_key: caseKey,
+                p_status: markReceived ? 'resolved' : 'open',
+                p_note: markReceived
+                    ? 'Đã dò đúng mã đơn và nhận hàng hoàn về shop'
+                    : 'Hoàn tác: đánh dấu lại là chưa nhận hàng',
+                p_expected_id: detail.latest_id || null
+            });
+            await load();
+            const label = row.source?.order_code || row.tracking_code || caseKey;
+            message(markReceived
+                ? `Đã tick Đã nhận đơn ${label} (${row.tracking_code || '—'}).`
+                : `Đã chuyển đơn ${label} về trạng thái Chờ nhận.`);
+            if (markReceived && typeof onMarkedReceived === 'function') {
+                onMarkedReceived(row);
+            }
+        } catch (error) {
+            message(error?.message || 'Không lưu được trạng thái nhận hoàn.');
+            button.disabled = false;
+            button.innerHTML = origHtml;
+        }
+    }
+
     root.addEventListener('click', async event => {
         const button = event.target.closest('button');
         if (!button || button.disabled) return;
-        if (button.dataset.reconReceive && typeof onCreateReturn === 'function') {
-            onCreateReturn({
-                trackingCode: button.dataset.reconReceive,
-                orderCode: button.dataset.reconOrder || ''
-            });
+        if (button.dataset.reconMarkReceived) {
+            await toggleReceivedStatus(button.dataset.reconMarkReceived, true, button);
+            return;
+        }
+        if (button.dataset.reconUnmarkReceived) {
+            await toggleReceivedStatus(button.dataset.reconUnmarkReceived, false, button);
             return;
         }
         if (button.dataset.reconCase) { await open(button.dataset.reconCase, button); return; }
-        if (button.dataset.reconFilter) { el('[data-recon-status]').value = button.dataset.reconFilter; page = 1; render(); return; }
+        if (button.dataset.reconFilter !== undefined) { el('[data-recon-status]').value = button.dataset.reconFilter; page = 1; render(); return; }
         const action = button.dataset.recon;
         if (action === 'reload' || action === 'sync') await refresh(action === 'sync');
         if (action === 'prev' || action === 'next') { page += action === 'prev' ? -1 : 1; render(); }

@@ -1,14 +1,18 @@
 import { normalizeEcommerceTrackingCode } from './ecommerceReturnRules.js';
 
 export const RECONCILIATION_LABELS = {
-    matched: 'Khớp mã — có phiếu nhận',
-    missing_receipt: 'Chưa ghi nhận nhận hàng',
+    matched: 'Đã có phiếu nhận POS',
+    missing_receipt: 'Đang hoàn / Chờ nhận',
     missing_source: 'POS có — chưa thấy trên sàn',
     review: 'Cần kiểm tra'
 };
 export const FOLLOWUP_LABELS = {
-    open: 'Chưa xử lý', contacted: 'Đã liên hệ', waiting: 'Chờ phản hồi', resolved: 'Đã giải quyết'
+    open: 'Chờ nhận', contacted: 'Đã liên hệ', waiting: 'Chờ phản hồi', resolved: 'Đã nhận hàng'
 };
+
+export function isEcommerceReturnReceived(row = {}) {
+    return row?.status === 'matched' || row?.followup?.status === 'resolved';
+}
 
 // Notion has no item quantities: matching never asserts contents or modifies stock.
 export function reconcileEcommerceReturns({ sources = [], receipts = [], events = [], sync = {} } = {}) {
@@ -56,8 +60,20 @@ export function reconcileEcommerceReturns({ sources = [], receipts = [], events 
 
 export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '' } = {}) {
     const term = search.trim().toLocaleLowerCase('vi');
-    return rows.filter(row => (!shop || row.source?.shop === shop)
-        && (!status || (status === 'attention' ? row.status !== 'matched' : row.status === status))
-        && (!followup || (row.followup?.status || 'open') === followup)
-        && (!term || [row.tracking_code, row.source?.order_code, ...row.receipts.map(r => r.return_code)].some(v => String(v || '').toLocaleLowerCase('vi').includes(term))));
+    return rows.filter(row => {
+        let matchesStatus = true;
+        if (status === 'pending_receive') {
+            matchesStatus = !isEcommerceReturnReceived(row);
+        } else if (status === 'received') {
+            matchesStatus = isEcommerceReturnReceived(row);
+        } else if (status === 'attention') {
+            matchesStatus = row.status !== 'matched';
+        } else if (status) {
+            matchesStatus = row.status === status;
+        }
+        return (!shop || row.source?.shop === shop)
+            && matchesStatus
+            && (!followup || (row.followup?.status || 'open') === followup)
+            && (!term || [row.tracking_code, row.source?.order_code, ...row.receipts.map(r => r.return_code)].some(v => String(v || '').toLocaleLowerCase('vi').includes(term)));
+    });
 }

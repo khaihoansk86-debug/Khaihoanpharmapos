@@ -511,7 +511,13 @@ function initEcommerceReturnControls() {
     const reconciliationRoot = document.getElementById('ecommerceReconciliationWrapper');
     if (reconciliationRoot) {
         reconciliationView = createReconciliationView(reconciliationRoot, reconciliationService, {
-            onCreateReturn: ({ trackingCode, orderCode }) => openEcommerceReturnModal({ trackingCode, orderCode })
+            onMarkedReceived: (row) => {
+                void logActivity('return', {
+                    action: 'mark_ecommerce_return_received',
+                    order_code: row?.source?.order_code || null,
+                    tracking_code: row?.tracking_code || null
+                });
+            }
         });
     }
     document.getElementById('btnEcommerceReconciliation')?.addEventListener('click', () => setEcommerceSection('reconciliation'));
@@ -774,9 +780,11 @@ function renderEcommerceReturns() {
             && (!status || row.status === status);
     });
 
-    setLabel(`Tìm thấy ${rows.length} đơn hoàn TMĐT`);
+    setLabel(rows.length > 0 ? `${rows.length} phiếu hoàn cũ trên POS` : 'Đơn hoàn TMĐT');
     if (rows.length === 0) {
-        showState('empty');
+        document.getElementById('ecommerceReturnsWrapper')?.classList.add('hidden');
+        document.getElementById('emptyState')?.classList.add('hidden');
+        document.getElementById('loadingState')?.classList.add('hidden');
         return;
     }
 
@@ -823,7 +831,15 @@ async function cancelCurrentEcommerceReturn(returnId) {
 // ─── LOAD & RENDER INVOICES ──────────────────────────────────────────
 async function loadOrders() {
     if (updateReconciliationVisibility()) {
-        await Promise.all([loadEcommerceReturns(), reconciliationView?.refresh?.()]);
+        showState('loading');
+        await reconciliationView?.refresh?.();
+        try {
+            ecommerceReturnRows = await fetchEcommerceReturns();
+            renderEcommerceReturns();
+        } catch (err) {
+            console.warn('[ecommerce-return] Không tải được danh sách phiếu cũ:', err);
+            showState('table');
+        }
         return;
     }
     if (activeSubTab === 'cashbook') {

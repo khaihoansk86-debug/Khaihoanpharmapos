@@ -112,17 +112,37 @@ test('migration isolates permissions, retains removed rows, uses atomic lease an
     expect(sql).toContain('can_access_ecommerce_reconciliation() IS NOT TRUE');
 });
 
-test('reconciliation UI parses Shopee order dates and renders date/shipping/receive columns', () => check(`
+test('reconciliation UI parses Shopee order dates and renders date/shipping/1-click tick received', () => check(`
     import assert from 'node:assert/strict';
     import fs from 'node:fs';
+    import {
+        filterReconciliationRows,
+        isEcommerceReturnReceived,
+        reconcileEcommerceReturns
+    } from './js/features/pos/ecommerceReconciliationRules.js';
     import { parseShopeeOrderDate } from './js/features/pos/ecommerceReconciliationUI.js';
 
     assert.equal(parseShopeeOrderDate('261202SFG9B9F4'), '02/12/2026');
     assert.equal(parseShopeeOrderDate('2610314FUR0NXN'), '31/10/2026');
     assert.equal(parseShopeeOrderDate('INVALID'), null);
 
+    const pendingSource = { id: 'n1', tracking_code: 'SPX01', shop: 'shop', order_code: '261202SFG9B9F4' };
+    const tickedSource = { id: 'n2', tracking_code: 'SPX02', shop: 'shop', order_code: '2611221GEKWKQ7' };
+    const tickedEvent = { id: 'ev1', sequence: 1, case_key: 'notion:n2', status: 'resolved', actor_name: 'Hùng', created_at: '2026-12-08T03:00:00Z' };
+    const rows = reconcileEcommerceReturns({ sources: [pendingSource, tickedSource], receipts: [], events: [tickedEvent] });
+
+    assert.equal(isEcommerceReturnReceived(rows[0]), false);
+    assert.equal(isEcommerceReturnReceived(rows[1]), true);
+    assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive' }).map(r => r.tracking_code), ['SPX01']);
+    assert.deepEqual(filterReconciliationRows(rows, { status: 'received' }).map(r => r.tracking_code), ['SPX02']);
+
     const uiSrc = fs.readFileSync('./js/features/pos/ecommerceReconciliationUI.js', 'utf8');
     assert.equal(uiSrc.includes('Ngày đặt / Phát hiện'), true);
     assert.equal(uiSrc.includes('Chiều giao & Trạng thái sàn'), true);
-    assert.equal(uiSrc.includes('data-recon-receive'), true);
+    assert.equal(uiSrc.includes('data-recon-mark-received'), true);
+    assert.equal(uiSrc.includes('data-recon-unmark-received'), true);
+
+    const invoicesHtml = fs.readFileSync('./pages/invoices.html', 'utf8');
+    assert.equal(invoicesHtml.includes('id="btnEcommerceReconciliation"'), false);
+    assert.match(invoicesHtml, /id="btnCreateEcommerceReturn"[^>]*class="hidden/);
 `));
