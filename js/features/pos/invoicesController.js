@@ -15,6 +15,8 @@ import {
     fetchEcommerceReturns,
     searchEcommerceReturnProducts
 } from './ecommerceReturnService.js';
+import { buildEmployeeNameLookup, fetchEmployeeActorDirectory } from '../employees/employeeDirectoryService.js';
+import { logActivity } from '../logs/auditService.js';
 
 let currentOrder = null;
 let activeSubTab = 'invoices';
@@ -38,6 +40,23 @@ let ecommerceReturnSearchTimer = null;
 let supplierDebtDetailReturnFocus = null;
 let globalCustomerDebts = [];
 let customerDebtDetailReturnFocus = null;
+let actorNameLookup = new Map();
+
+async function ensureActorNameLookup() {
+    if (actorNameLookup.size > 0 || !supabaseClient) return actorNameLookup;
+    try {
+        const actors = await fetchEmployeeActorDirectory(supabaseClient);
+        actorNameLookup = buildEmployeeNameLookup(actors);
+    } catch (err) {
+        console.warn('[invoices] Không tải được danh bạ nhân viên:', err);
+    }
+    return actorNameLookup;
+}
+
+function resolveOrderSellerName(order) {
+    if (!order?.seller_employee_id) return null;
+    return actorNameLookup.get(String(order.seller_employee_id)) || null;
+}
 
 const vnd = (v) => new Intl.NumberFormat('vi-VN').format(Math.abs(v || 0)) + 'đ';
 const formatDateInputValue = (date) => {
@@ -787,6 +806,12 @@ async function cancelCurrentEcommerceReturn(returnId) {
     if (!reason?.trim()) return;
     try {
         await cancelEcommerceReturn(row.id, reason.trim());
+        void logActivity('return', {
+            action: 'cancel_ecommerce_return',
+            return_code: row.return_code,
+            tracking_code: row.tracking_code,
+            reason: reason.trim()
+        });
         showToast(`Đã hủy ${row.return_code} và đảo lại tồn kho.`);
         await Promise.all([loadEcommerceReturns(), reconciliationView?.refresh?.()]);
     } catch (error) {
@@ -863,6 +888,7 @@ async function loadOrders() {
             orders = await fetchOrders({ search, dateFrom, dateTo, limit: 200, orderType });
         }
 
+        await ensureActorNameLookup();
         if (status) orders = orders.filter(o => o.status === status);
         currentLoadedOrders = orders;
         currentOrdersPage = 1;
@@ -892,6 +918,10 @@ function renderTable(orders, page = 1) {
         const total = (isReturn ? '-' : '') + vnd(order.total);
         const customerName = escHtml(order.customer_name || 'Khách lẻ');
         const code = escHtml(order.order_code);
+        const sellerName = resolveOrderSellerName(order);
+        const sellerInfo = sellerName
+            ? `<div class="text-[10px] text-blue-600 dark:text-blue-400 font-bold mt-0.5">NV: ${escHtml(sellerName)}</div>`
+            : '';
         const ecommerceInfo = activeSubTab === 'ecommerce'
             ? `<div class="text-[10px] text-pink-500 dark:text-pink-300 font-black uppercase mt-1">Nền tảng: ${escHtml(order.ecommerce_platform || 'TMĐT')}</div>`
             : '';
@@ -902,7 +932,7 @@ function renderTable(orders, page = 1) {
                 <span class="font-mono font-black ${isReturn ? 'text-emerald-600' : 'text-blue-600'} text-xs group-hover:underline">${code}</span>
             </td>
             <td class="py-4 px-6 text-xs font-medium text-slate-500 dark:text-slate-400">${date}</td>
-            <td class="py-4 px-6 font-bold text-slate-800 dark:text-white text-sm">${customerName}${ecommerceInfo}</td>
+            <td class="py-4 px-6 font-bold text-slate-800 dark:text-white text-sm">${customerName}${sellerInfo}${ecommerceInfo}</td>
             <td class="py-4 px-6 text-right font-black text-slate-800 dark:text-white text-sm whitespace-nowrap">${total}</td>
             <td class="py-4 px-6 text-center">${statusBadge(order.status)}</td>
             <td class="py-4 px-6 text-center">
@@ -1742,6 +1772,7 @@ async function openModal(orderId) {
     document.getElementById('orderDetailModal').classList.remove('hidden');
 
     try {
+        await ensureActorNameLookup();
         const order = await fetchOrderDetail(orderId);
         currentOrder = order;
         const comboChildParentIds = new Set((order.items || [])
@@ -1763,6 +1794,8 @@ async function openModal(orderId) {
         document.getElementById('modalOrderCode').textContent = order.order_code;
         document.getElementById('modalCustomerName').textContent = order.customer_name || 'Khách lẻ';
         document.getElementById('modalCustomerPhone').textContent = order.customer_phone || '---';
+        const modalSellerEl = document.getElementById('modalSellerName');
+        if (modalSellerEl) modalSellerEl.textContent = resolveOrderSellerName(order) || 'Hệ thống';
         document.getElementById('modalCreatedAt').textContent = new Date(order.created_at).toLocaleString('vi-VN');
 
         const statusEl = document.getElementById('modalStatus');
@@ -1884,6 +1917,11 @@ async function cancelCurrentOrder() {
     if (!reason?.trim()) return;
     try {
         await cancelOrderWithComboIntegrity(currentOrder.id, reason.trim());
+        void logActivity('return', {
+            action: 'cancel_order',
+            order_code: currentOrder.order_code,
+            reason: reason.trim()
+        });
         await openModal(currentOrder.id);
         await loadOrders();
     } catch (err) { alert('Lỗi: ' + err.message); }

@@ -186,5 +186,43 @@ describe('Shift order assignment rules', () => {
             assert.equal(result.outOfShift, true);
         `);
     });
+
+    test('when multiple worked shifts overlap the sale time, prefers the shift of the logged-in seller', () => {
+        runAssignmentCheck(`
+            import assert from 'node:assert/strict';
+            import { pickShiftForOrderAssignment } from './js/features/pos/shiftOrderAssignmentRules.js';
+
+            const shifts = [
+                {
+                    id: 'shift-hung',
+                    employee_id: 'hung',
+                    start_time: '06:30:00',
+                    end_time: '13:30:00',
+                    status: 'worked',
+                    is_closed: false,
+                    created_at: '2026-12-08T00:00:00.000Z'
+                },
+                {
+                    id: 'shift-long',
+                    employee_id: 'long',
+                    start_time: '06:30:00',
+                    end_time: '13:30:00',
+                    status: 'worked',
+                    is_closed: false,
+                    created_at: '2026-12-08T01:00:00.000Z'
+                }
+            ];
+
+            const result = pickShiftForOrderAssignment({
+                shifts,
+                orderSec: 10 * 3600,
+                sellerEmployeeId: 'long',
+                reconciliationEmployeeId: 'hung'
+            });
+
+            assert.equal(result.shift.id, 'shift-long');
+            assert.equal(result.outOfShift, false);
+        `);
+    });
 });
 

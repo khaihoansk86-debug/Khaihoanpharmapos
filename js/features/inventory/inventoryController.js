@@ -15,6 +15,42 @@ import { applyStocktakeDocumentAtomic } from '../stocktake/stocktakeAtomicServic
 import { createPurchaseReceiptAtomic } from './purchaseReceiptAtomicService.js';
 import { classifyStockAgainstLimits } from '../products/productStockLimitRules.js';
 import { normalizeProductUnits, normalizeUnitName, rememberUnit } from '../../core/unitCatalog.js';
+import { buildEmployeeNameLookup, fetchEmployeeActorDirectory } from '../employees/employeeDirectoryService.js';
+import { logActivity } from '../logs/auditService.js';
+
+let actorNameLookup = new Map();
+
+function getLoggedInPosUser() {
+    try {
+        return JSON.parse(localStorage.getItem('pos_user') || 'null');
+    } catch {
+        return null;
+    }
+}
+
+async function ensureActorNameLookup() {
+    if (actorNameLookup.size > 0 || !supabaseClient) return actorNameLookup;
+    try {
+        const actors = await fetchEmployeeActorDirectory(supabaseClient);
+        actorNameLookup = buildEmployeeNameLookup(actors);
+    } catch (err) {
+        console.warn('Không tải được danh bạ nhân viên lập phiếu:', err);
+    }
+    return actorNameLookup;
+}
+
+function resolveDocumentActorName(doc) {
+    if (!doc) return 'Hệ thống';
+    const rawActorId = doc.created_by || doc.confirmed_by || null;
+    if (rawActorId && actorNameLookup.has(String(rawActorId))) {
+        return actorNameLookup.get(String(rawActorId));
+    }
+    const user = getLoggedInPosUser();
+    if (rawActorId && user?.id && String(user.id) === String(rawActorId) && user.name) {
+        return user.name;
+    }
+    return 'Hệ thống';
+}
 
 const LOW_STOCK_THRESHOLD = 5;
 const NEAR_EXPIRY_DAYS = 30;
@@ -1429,12 +1465,16 @@ async function loadInternalIssuesData() {
     `;
 
     try {
+        await ensureActorNameLookup();
         const { data, error } = await supabaseClient
             .from('inventory_documents')
             .select(`
                 id,
                 document_code,
+                document_type,
                 confirmed_at,
+                created_by,
+                confirmed_by,
                 status,
                 note,
                 inventory_document_items(
@@ -1535,7 +1575,10 @@ function renderInternalIssuesList(items, totalCount = issueDocsTotalCount) {
         return `
             <tr class="${rowClass} border-b border-slate-100 dark:border-slate-800">
                 <td class="py-3.5 px-5 font-bold text-orange-600 dark:text-orange-400">${escapeHTML(doc.document_code)}${statusBadge}</td>
-                <td class="py-3.5 px-5 text-slate-500">${new Date(doc.confirmed_at).toLocaleString('vi-VN')}</td>
+                <td class="py-3.5 px-5 text-slate-500">
+                    <div>${new Date(doc.confirmed_at).toLocaleString('vi-VN')}</div>
+                    <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 mt-0.5">NV: ${escapeHTML(resolveDocumentActorName(doc))}</div>
+                </td>
                 <td class="py-3.5 px-5 font-black uppercase text-xs text-slate-700 dark:text-slate-200">
                     <span class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHTML(reason)}</span>
                 </td>
@@ -1572,7 +1615,10 @@ async function fetchInternalIssueDocument(docId, { fresh = false } = {}) {
         .select(`
             id,
             document_code,
+            document_type,
             confirmed_at,
+            created_by,
+            confirmed_by,
             status,
             note,
             inventory_document_items(
@@ -1618,6 +1664,9 @@ async function restoreStockFromIssueItems(items = []) {
 }
 
 async function insertIssueCancelMovements(doc, reasonText) {
+    const actorName = getLoggedInPosUser()?.name || 'Nhân viên';
+    const { data: authData } = await supabaseClient.auth.getUser().catch(() => ({ data: null }));
+    const authUserId = authData?.user?.id || null;
     const rows = (doc.inventory_document_items || [])
         .filter(item => item.product_id && item.batch_id)
         .map(item => ({
@@ -1628,7 +1677,8 @@ async function insertIssueCancelMovements(doc, reasonText) {
             quantity_base: Math.abs(Number(item.quantity_base || 0)),
             cost_price: Number(item.cost_price || 0),
             reason: item.reason || 'cancel_issue',
-            note: `[HỦY PHIẾU ${doc.document_code}] ${reasonText}`
+            note: `[HỦY PHIẾU ${doc.document_code} (${actorName})] ${reasonText}`,
+            ...(authUserId ? { created_by: authUserId } : {})
         }));
 
     if (!rows.length) return;
@@ -1637,7 +1687,8 @@ async function insertIssueCancelMovements(doc, reasonText) {
 }
 
 async function markIssueDocumentCancelled(doc, reasonText) {
-    const note = `${doc.note || ''} [ĐÃ HỦY PHIẾU: ${reasonText}]`;
+    const actorName = getLoggedInPosUser()?.name || 'Nhân viên';
+    const note = `${doc.note || ''} [ĐÃ HỦY PHIẾU (${actorName}): ${reasonText}]`.trim();
     const { error } = await supabaseClient
         .from('inventory_documents')
         .update({ status: 'cancelled', note })
@@ -1716,6 +1767,11 @@ async function cancelInternalIssueDocument(docId) {
 
                 await loadInternalIssuesData();
                 await loadInventory();
+                void logActivity('internal_use', {
+                    action: 'cancel',
+                    document_code: doc.document_code,
+                    reason: reasonText
+                });
                 cleanup();
                 resolve();
             } catch (err) {
@@ -1979,6 +2035,15 @@ function initEditInternalIssueModal() {
         try {
             const { error } = await supabaseClient.rpc('edit_internal_issue_document_atomic', built.rpcArgs);
             if (error) throw error;
+
+            void logActivity('internal_use', {
+                action: 'edit',
+                document_code: editingIssueDoc.document_code,
+                reason: built.summary.reason,
+                modified_count: built.summary.modifiedCount,
+                removed_count: built.summary.removedCount,
+                new_total_cost: built.summary.newTotalCost
+            });
 
             alert(`Đã cập nhật phiếu xuất ${editingIssueDoc.document_code} thành công!`);
             closeModal();
@@ -2279,6 +2344,10 @@ function initInternalIssueModule() {
         submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin"></i> Đang xuất kho...';
 
         try {
+            const currentUser = getLoggedInPosUser();
+            const { data: authData } = await supabaseClient.auth.getUser().catch(() => ({ data: null }));
+            const authUserId = authData?.user?.id || null;
+
             // 1. Create document header
             const docPayload = {
                 document_code: issueDocCode.value,
@@ -2289,7 +2358,8 @@ function initInternalIssueModule() {
                     targetType,
                     targetName
                 }) || null,
-                confirmed_at: new Date().toISOString()
+                confirmed_at: new Date().toISOString(),
+                ...(authUserId ? { created_by: authUserId, confirmed_by: authUserId } : {})
             };
 
             const { data: doc, error: docErr } = await supabaseClient
@@ -2326,13 +2396,15 @@ function initInternalIssueModule() {
                 if (updErr) throw updErr;
 
                 await supabaseClient.from('inventory_movements').insert([{
+                    document_id: doc.id,
                     product_id: line.productId,
                     batch_id: line.batchId,
                     movement_type: 'internal_use',
                     quantity_base: -line.quantity,
                     cost_price: line.costPrice,
                     reason: issueReasonSelect.value,
-                    note: issueNoteInput.value || null
+                    note: issueNoteInput.value || null,
+                    ...(authUserId ? { created_by: authUserId } : {})
                 }]);
 
                 detailItems.push({
@@ -2355,8 +2427,8 @@ function initInternalIssueModule() {
 
             if (itemsErr) throw itemsErr;
 
+            const totalCost = internalIssueLines.reduce((sum, line) => sum + (Number(line.quantity || 0) * Number(line.costPrice || 0)), 0);
             try {
-                const totalCost = internalIssueLines.reduce((sum, line) => sum + (Number(line.quantity || 0) * Number(line.costPrice || 0)), 0);
                 await upsertInternalIssueCashbookTransaction({
                     documentId: doc.id,
                     documentCode: issueDocCode.value,
@@ -2365,11 +2437,28 @@ function initInternalIssueModule() {
                     reason: issueReasonSelect.value,
                     targetType,
                     targetName,
-                    note: issueNoteInput.value || ''
+                    note: issueNoteInput.value || '',
+                    performer: currentUser?.name || null
                 });
             } catch (cashbookErr) {
                 console.warn('Lỗi ghi sổ quỹ phiếu xuất nội bộ:', cashbookErr);
             }
+
+            void logActivity('internal_use', {
+                document_code: issueDocCode.value,
+                target_type: targetType,
+                target_name: targetName,
+                total_cost: totalCost,
+                note: issueNoteInput.value || null,
+                items: internalIssueLines.map(line => ({
+                    product_id: line.productId,
+                    product_name: line.productName,
+                    batch_number: line.batchNumber,
+                    quantity: line.quantity,
+                    base_unit: line.baseUnit,
+                    cost_price: line.costPrice
+                }))
+            });
 
             alert('Xuất kho nội bộ thành công!');
             closeIssueModal();
@@ -2509,6 +2598,7 @@ async function loadPurchaseDocuments() {
     `;
 
     try {
+        await ensureActorNameLookup();
         let query = supabaseClient
             .from('inventory_documents')
             .select(`
@@ -2516,6 +2606,8 @@ async function loadPurchaseDocuments() {
                 document_code,
                 document_type,
                 confirmed_at,
+                created_by,
+                confirmed_by,
                 note,
                 supplier_id,
                 suppliers(name),
@@ -2580,7 +2672,10 @@ function renderReceiveDocumentsList(items, totalCount = receiveDocsTotalCount) {
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
                 <td class="py-3.5 px-5 font-bold text-emerald-600 dark:text-emerald-450 font-mono">${escapeHTML(doc.document_code)}</td>
                 <td class="py-3.5 px-5 text-slate-700 dark:text-slate-200 font-semibold">${escapeHTML(supplierName)}</td>
-                <td class="py-3.5 px-5 text-slate-550">${doc.confirmed_at ? new Date(doc.confirmed_at).toLocaleString('vi-VN') : '---'}</td>
+                <td class="py-3.5 px-5 text-slate-550">
+                    <div>${doc.confirmed_at ? new Date(doc.confirmed_at).toLocaleString('vi-VN') : '---'}</div>
+                    <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 mt-0.5">NV: ${escapeHTML(resolveDocumentActorName(doc))}</div>
+                </td>
                 <td class="py-3.5 px-5 text-slate-500 font-medium max-w-xs truncate">${escapeHTML(doc.note || '---')}</td>
                 <td class="py-3.5 px-5 text-right font-bold text-slate-700 dark:text-slate-200">${formatNumber(itemsList.length)}</td>
                 <td class="py-3.5 px-5 text-right font-black text-emerald-600 dark:text-emerald-400">${formatCurrency(totalValue)}</td>
@@ -2609,6 +2704,7 @@ async function loadStocktakeDocuments() {
     `;
 
     try {
+        await ensureActorNameLookup();
         let query = supabaseClient
             .from('inventory_documents')
             .select(`
@@ -2616,6 +2712,8 @@ async function loadStocktakeDocuments() {
                 document_code,
                 document_type,
                 confirmed_at,
+                created_by,
+                confirmed_by,
                 note,
                 inventory_document_items(
                     batch_number,
@@ -2680,7 +2778,10 @@ function renderStocktakeDocumentsList(items, totalCount = stocktakeDocsTotalCoun
         return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
                 <td class="py-3.5 px-5 font-bold text-violet-600 dark:text-violet-400 font-mono">${escapeHTML(doc.document_code)}</td>
-                <td class="py-3.5 px-5 text-slate-550">${doc.confirmed_at ? new Date(doc.confirmed_at).toLocaleString('vi-VN') : '---'}</td>
+                <td class="py-3.5 px-5 text-slate-550">
+                    <div>${doc.confirmed_at ? new Date(doc.confirmed_at).toLocaleString('vi-VN') : '---'}</div>
+                    <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 mt-0.5">NV: ${escapeHTML(resolveDocumentActorName(doc))}</div>
+                </td>
                 <td class="py-3.5 px-5">
                     <span class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">${escapeHTML(reasonLabel)}</span>
                 </td>
@@ -2754,6 +2855,7 @@ function initDocumentManagementModule() {
         if (!doc) {
             // Nếu không tìm thấy cục bộ, thử tải từ Supabase trực tiếp
             try {
+                await ensureActorNameLookup();
                 const { data, error } = await supabaseClient
                     .from('inventory_documents')
                     .select(`
@@ -2761,6 +2863,8 @@ function initDocumentManagementModule() {
                         document_code,
                         document_type,
                         confirmed_at,
+                        created_by,
+                        confirmed_by,
                         note,
                         supplier_id,
                         suppliers(name),
@@ -2796,6 +2900,8 @@ function initDocumentManagementModule() {
             
             document.getElementById('docDetailType').textContent = typeLabel;
             document.getElementById('docDetailDate').textContent = doc.confirmed_at ? new Date(doc.confirmed_at).toLocaleString('vi-VN') : '---';
+            const actorEl = document.getElementById('docDetailActor');
+            if (actorEl) actorEl.textContent = resolveDocumentActorName(doc);
 
             const items = doc.inventory_document_items || [];
             document.getElementById('docDetailItems').textContent = `${items.length} mặt hàng`;

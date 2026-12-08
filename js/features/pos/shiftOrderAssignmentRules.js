@@ -8,6 +8,20 @@ export function pickShiftForOrderAssignment({
     resolveEndSec
 } = {}) {
     const workedShifts = shifts.filter((shift) => shift.status === 'worked');
+    if (sellerEmployeeId) {
+        const sellerMatchingWorked = workedShifts.filter(
+            (shift) => String(shift.employee_id) === String(sellerEmployeeId)
+        );
+        const sellerMatchedShift = pickTimeMatchedShift(
+            sellerMatchingWorked,
+            orderSec,
+            sellerEmployeeId,
+            { resolveEndSec }
+        );
+        if (sellerMatchedShift) {
+            return { shift: sellerMatchedShift, outOfShift: false };
+        }
+    }
     const scheduledShift = pickTimeMatchedShift(workedShifts, orderSec, null, { resolveEndSec });
 
     if (scheduledShift) {

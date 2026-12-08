@@ -13,6 +13,15 @@ function buildDescription({ documentCode, reason, targetType, targetName, note }
     return parts.join(' | ');
 }
 
+function getCurrentLoggedInPerformerName() {
+    try {
+        const user = JSON.parse(globalThis?.localStorage?.getItem?.('pos_user') || 'null');
+        return String(user?.name || '').trim() || 'Hệ thống kho';
+    } catch {
+        return 'Hệ thống kho';
+    }
+}
+
 export async function upsertInternalIssueCashbookTransaction({
     documentId,
     documentCode,
@@ -21,7 +30,8 @@ export async function upsertInternalIssueCashbookTransaction({
     reason,
     targetType,
     targetName,
-    note
+    note,
+    performer = null
 }) {
     if (!supabaseClient || !documentId || !documentCode) return null;
 
@@ -34,7 +44,7 @@ export async function upsertInternalIssueCashbookTransaction({
         ref_id: documentId,
         payment_method: 'other',
         description: buildDescription({ documentCode, reason, targetType, targetName, note }),
-        performer: 'Hệ thống kho',
+        performer: String(performer || '').trim() || getCurrentLoggedInPerformerName(),
         status: 'completed',
         transaction_date: transactionDate || new Date().toISOString()
     };
