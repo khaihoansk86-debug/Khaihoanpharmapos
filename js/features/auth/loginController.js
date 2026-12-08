@@ -6,6 +6,9 @@ import {
 import {
     verifyAuthenticatedEmployeeSession
 } from './employeeAuthSessionGuard.js';
+import {
+    clearShiftSwitchOverride
+} from './shiftSessionGuard.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     // Chỉ chuyển hướng khi cả hồ sơ cục bộ và phiên Supabase Auth còn hợp lệ.
@@ -47,6 +50,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // Lưu thông tin người dùng vào localStorage để duy trì phiên
+            clearShiftSwitchOverride();
+            sessionStorage.removeItem('pos_shift_switch_prompt');
             localStorage.setItem('pos_user', JSON.stringify(data));
 
             // Ghi log đăng nhập (không throw lỗi nếu log thất bại)

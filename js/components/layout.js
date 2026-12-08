@@ -7,8 +7,12 @@ import {
     verifyAuthenticatedEmployeeSession
 } from '../features/auth/employeeAuthSessionGuard.js';
 import {
+    clearShiftSwitchOverride,
     promptForActiveShiftEmployee,
-    shouldEnforceShiftAccount
+    resolveActiveShiftNow,
+    saveShiftSwitchOverride,
+    shouldEnforceShiftAccount,
+    sortEmployeesForShiftSwitch
 } from '../features/auth/shiftSessionGuard.js';
 import { fetchEmployeeAccountDirectory } from '../features/employees/employeeDirectoryService.js';
 /**
@@ -480,7 +484,7 @@ export async function initLayout(pageType = 'admin', activeTab = 'products') {
     // Đăng ký Service Worker cho Offline Mode
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js?v=20261207c')
+            navigator.serviceWorker.register('/sw.js?v=20261208a')
 
                 .then(reg => console.log('SW: Đã đăng ký thành công', reg.scope))
 
@@ -908,6 +912,8 @@ window.handleLogout = async () => {
     } catch (error) {
         console.warn('Không thể đóng phiên Supabase Auth:', error?.message || error);
     }
+    clearShiftSwitchOverride();
+    sessionStorage.removeItem('pos_shift_switch_prompt');
     localStorage.removeItem('pos_user');
     window.location.href = 'login.html';
 };
@@ -944,7 +950,7 @@ window.openQuickUserSwitchModal = async function(options = {}) {
             </div>
             ${isMandatory ? `
             <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs font-bold text-amber-800 dark:text-amber-200 leading-relaxed">
-                Lịch trực <strong>${shiftTimeLabel}</strong> đang mở. Tài khoản thao tác trên POS / Kiểm kê bắt buộc phải đúng nhân viên trực ca (chỉ mở khóa khi đăng nhập đúng ca hoặc sau khi bấm kết ca).
+                Lịch trực <strong>${shiftTimeLabel}</strong> đang mở. Chọn đúng tài khoản người trực ca hoặc <strong>nhân viên khác trong chi nhánh làm thay đột xuất</strong> rồi nhập mật khẩu để mở khóa thao tác.
             </div>` : ''}
             
             <div id="quickUserList" class="flex flex-col gap-2 overflow-y-auto pr-1 py-1 max-h-[40vh]">
@@ -1016,11 +1022,17 @@ window.openQuickUserSwitchModal = async function(options = {}) {
         }
 
         userListContainer.innerHTML = '';
-        const visibleEmployees = isMandatory && options.targetEmployeeId
-            ? employees.filter(emp => String(emp.id) === String(options.targetEmployeeId))
-            : employees;
-        (visibleEmployees.length ? visibleEmployees : employees).forEach(emp => {
+        const orderedEmployees = sortEmployeesForShiftSwitch(employees, options.targetEmployeeId);
+        orderedEmployees.forEach(emp => {
+            const roleLabel = emp.role === 'admin' ? 'Quản trị viên' : (emp.role === 'manager' ? 'Quản lý' : 'Nhân viên');
+            const scheduledBadge = emp.isScheduledForShift
+                ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-black">Theo lịch trực</span>'
+                : (isMandatory ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold">Làm thay ca</span>' : '');
+            const currentBadge = currentUser && String(currentUser.id) === String(emp.id)
+                ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-500 dark:text-slate-300 text-[10px] font-bold">Đang mở</span>'
+                : '';
             const btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'flex items-center justify-between px-4 py-3 rounded-xl border border-slate-100 dark:border-slate-800/60 hover:border-blue-500/50 hover:bg-blue-50/10 dark:hover:bg-blue-950/20 text-left transition-all group';
             btn.innerHTML = `
                 <div class="flex items-center gap-3">
@@ -1028,8 +1040,8 @@ window.openQuickUserSwitchModal = async function(options = {}) {
                         ${emp.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
-                        <p class="text-sm font-bold text-slate-700 dark:text-slate-200">${emp.name}</p>
-                        <p class="text-[10px] text-slate-400 font-medium">${emp.role === 'admin' ? 'Quản trị viên' : (emp.role === 'manager' ? 'Quản lý' : 'Nhân viên')}</p>
+                        <p class="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center flex-wrap">${emp.name}${scheduledBadge}${currentBadge}</p>
+                        <p class="text-[10px] text-slate-400 font-medium">${roleLabel}</p>
                     </div>
                 </div>
                 <i class="fa-solid fa-chevron-right text-xs text-slate-400 group-hover:translate-x-0.5 group-hover:text-blue-500 transition-all"></i>
@@ -1085,6 +1097,20 @@ window.openQuickUserSwitchModal = async function(options = {}) {
             });
             if (String(data.id) !== String(selectedEmp.id)) {
                 throw new Error('Mật khẩu không chính xác!');
+            }
+
+            let activeShift = options.activeShift || null;
+            if (!activeShift && shouldEnforceShiftAccount({ pathname: window.location?.pathname || '' })) {
+                activeShift = await resolveActiveShiftNow(supabaseClient);
+            }
+            if (activeShift?.employee_id) {
+                if (String(data.id) === String(activeShift.employee_id)) {
+                    clearShiftSwitchOverride();
+                } else {
+                    saveShiftSwitchOverride({ activeShift, employeeId: data.id });
+                }
+            } else {
+                clearShiftSwitchOverride();
             }
 
             localStorage.setItem('pos_user', JSON.stringify(data));

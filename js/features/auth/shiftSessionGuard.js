@@ -1,4 +1,5 @@
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
+export const SHIFT_OVERRIDE_STORAGE_KEY = 'pos_shift_switch_override_v1';
 
 function timeToSeconds(value) {
     const parts = String(value || '').split(':').map(Number);
@@ -42,11 +43,103 @@ export function findActiveShiftForTime(shifts = [], date = new Date()) {
         .sort((left, right) => timeToSeconds(left.start_time) - timeToSeconds(right.start_time))[0] || null;
 }
 
-export function shouldPromptShiftSwitch({ currentEmployeeId, activeShift } = {}) {
+export function buildShiftSwitchPromptKey(activeShift, date = new Date()) {
+    if (!activeShift?.employee_id) return null;
+    return [
+        activeShift.shift_date || vietnamDateKey(date),
+        activeShift.id || activeShift.employee_id,
+        activeShift.start_time || '',
+        activeShift.end_time || ''
+    ].join(':');
+}
+
+export function readShiftSwitchOverride(storage = globalThis.localStorage) {
+    try {
+        const raw = storage?.getItem?.(SHIFT_OVERRIDE_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.shiftKey || !parsed.employeeId) {
+            return null;
+        }
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+export function saveShiftSwitchOverride({
+    activeShift,
+    employeeId,
+    now = new Date()
+} = {}, storage = globalThis.localStorage) {
+    const shiftKey = buildShiftSwitchPromptKey(activeShift, now);
+    if (!shiftKey || !employeeId) return null;
+    const payload = {
+        shiftKey,
+        employeeId: String(employeeId),
+        confirmedAt: now instanceof Date ? now.toISOString() : new Date().toISOString()
+    };
+    try {
+        storage?.setItem?.(SHIFT_OVERRIDE_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+        // Ignore storage quota / private mode failures gracefully.
+    }
+    return payload;
+}
+
+export function clearShiftSwitchOverride(storage = globalThis.localStorage) {
+    try {
+        storage?.removeItem?.(SHIFT_OVERRIDE_STORAGE_KEY);
+    } catch {
+        // Ignore storage failures.
+    }
+}
+
+export function isShiftSwitchOverridden({
+    currentEmployeeId,
+    activeShift,
+    override,
+    now = new Date()
+} = {}) {
+    if (!activeShift?.employee_id || !currentEmployeeId || !override?.shiftKey || !override?.employeeId) {
+        return false;
+    }
+    const shiftKey = buildShiftSwitchPromptKey(activeShift, now);
     return Boolean(
-        activeShift?.employee_id
-        && String(activeShift.employee_id) !== String(currentEmployeeId || '')
+        shiftKey
+        && String(override.shiftKey) === String(shiftKey)
+        && String(override.employeeId) === String(currentEmployeeId)
     );
+}
+
+export function shouldPromptShiftSwitch({
+    currentEmployeeId,
+    activeShift,
+    override = null,
+    now = new Date()
+} = {}) {
+    if (!activeShift?.employee_id) return false;
+    if (String(activeShift.employee_id) === String(currentEmployeeId || '')) return false;
+    if (isShiftSwitchOverridden({ currentEmployeeId, activeShift, override, now })) return false;
+    return true;
+}
+
+export function sortEmployeesForShiftSwitch(employees = [], targetEmployeeId = null) {
+    const targetId = targetEmployeeId ? String(targetEmployeeId) : '';
+    return [...(employees || [])]
+        .filter(Boolean)
+        .map((emp, index) => ({
+            ...emp,
+            isScheduledForShift: Boolean(targetId && String(emp.id) === targetId),
+            _originalIndex: index
+        }))
+        .sort((left, right) => {
+            if (left.isScheduledForShift !== right.isScheduledForShift) {
+                return left.isScheduledForShift ? -1 : 1;
+            }
+            return left._originalIndex - right._originalIndex;
+        })
+        .map(({ _originalIndex, ...emp }) => emp);
 }
 
 export function shouldEnforceShiftAccount({ pageType = '', pathname = '' } = {}) {
@@ -56,14 +149,16 @@ export function shouldEnforceShiftAccount({ pageType = '', pathname = '' } = {})
         || normalizedPath.includes('stocktake.html');
 }
 
-export function buildShiftSwitchPromptKey(activeShift, date = new Date()) {
-    if (!activeShift?.employee_id) return null;
-    return [
-        vietnamDateKey(date),
-        activeShift.id || activeShift.employee_id,
-        activeShift.start_time || '',
-        activeShift.end_time || ''
-    ].join(':');
+export async function resolveActiveShiftNow(client, now = new Date()) {
+    if (!client?.from) return null;
+    const dateKey = vietnamDateKey(now);
+    const { data, error } = await client
+        .from('employee_shifts')
+        .select('id, employee_id, shift_date, shift_name, start_time, end_time, status, is_closed')
+        .eq('shift_date', dateKey)
+        .eq('status', 'worked');
+    if (error) return null;
+    return findActiveShiftForTime(data || [], now);
 }
 
 export async function promptForActiveShiftEmployee({
@@ -71,6 +166,7 @@ export async function promptForActiveShiftEmployee({
     currentEmployeeId,
     now = new Date(),
     storage = globalThis.sessionStorage,
+    overrideStorage = globalThis.localStorage,
     enforce = false,
     openSwitchModal,
     onMatchedOrUnlocked
@@ -86,9 +182,23 @@ export async function promptForActiveShiftEmployee({
     if (error) return { status: 'unavailable', error };
 
     const activeShift = findActiveShiftForTime(data || [], now);
-    if (!shouldPromptShiftSwitch({ currentEmployeeId, activeShift })) {
-        if (typeof onMatchedOrUnlocked === 'function') onMatchedOrUnlocked({ activeShift });
-        return { status: 'matched', activeShift };
+    const override = readShiftSwitchOverride(overrideStorage);
+    const overridden = isShiftSwitchOverridden({
+        currentEmployeeId,
+        activeShift,
+        override,
+        now
+    });
+
+    if (!shouldPromptShiftSwitch({ currentEmployeeId, activeShift, override, now })) {
+        if (typeof onMatchedOrUnlocked === 'function') {
+            onMatchedOrUnlocked({ activeShift, isOverridden: overridden });
+        }
+        return {
+            status: overridden ? 'overridden' : 'matched',
+            activeShift,
+            isOverridden: overridden
+        };
     }
 
     if (!enforce) {

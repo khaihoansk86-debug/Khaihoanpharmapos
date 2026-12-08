@@ -99,4 +99,108 @@ describe('automatic POS shift account prompt', () => {
             assert.equal(unlocked, true);
         `);
     });
+
+    test('shows all branch employees ordered with scheduled first and unlocks unexpected substitute for that shift only', () => {
+        run(`
+            import assert from 'node:assert/strict';
+            import fs from 'node:fs';
+            import {
+                clearShiftSwitchOverride,
+                promptForActiveShiftEmployee,
+                saveShiftSwitchOverride,
+                sortEmployeesForShiftSwitch
+            } from './js/features/auth/shiftSessionGuard.js';
+
+            const directory = [
+                { id: 'admin', name: 'Anh Khanh', role: 'admin', username: 'admin' },
+                { id: 'hung', name: 'Hùng', role: 'manager', username: 'hung' },
+                { id: 'long', name: 'Long', role: 'manager', username: 'long' }
+            ];
+            const ordered = sortEmployeesForShiftSwitch(directory, 'long');
+            assert.equal(ordered.length, 3);
+            assert.deepEqual(ordered.map(e => e.id), ['long', 'admin', 'hung']);
+            assert.equal(ordered[0].isScheduledForShift, true);
+            assert.equal(ordered[1].isScheduledForShift, false);
+
+            const morningShift = {
+                id: 'shift-morning',
+                employee_id: 'long',
+                shift_date: '2026-12-08',
+                shift_name: 'Sáng',
+                start_time: '06:30:00',
+                end_time: '13:30:00',
+                status: 'worked',
+                is_closed: false
+            };
+            const afternoonShift = {
+                id: 'shift-afternoon',
+                employee_id: 'hung',
+                shift_date: '2026-12-08',
+                shift_name: 'Chiều',
+                start_time: '13:30:00',
+                end_time: '20:00:00',
+                status: 'worked',
+                is_closed: false
+            };
+
+            const mem = new Map();
+            const overrideStorage = {
+                getItem: k => mem.get(k) ?? null,
+                setItem: (k, v) => mem.set(k, v),
+                removeItem: k => mem.delete(k)
+            };
+            const makeClient = (rows) => ({
+                from: () => ({
+                    select: () => ({
+                        eq: () => ({
+                            eq: async () => ({ data: rows, error: null })
+                        })
+                    })
+                })
+            });
+
+            // Unexpected substitute (Anh Khanh) authenticates for morning shift
+            saveShiftSwitchOverride({
+                activeShift: morningShift,
+                employeeId: 'admin',
+                now: new Date('2026-12-08T03:00:00Z') // 10:00 VN
+            }, overrideStorage);
+
+            let unlocked = false;
+            const resMorning = await promptForActiveShiftEmployee({
+                client: makeClient([morningShift, afternoonShift]),
+                currentEmployeeId: 'admin',
+                now: new Date('2026-12-08T03:30:00Z'), // 10:30 VN (still morning)
+                overrideStorage,
+                enforce: true,
+                openSwitchModal: () => { throw new Error('Substitute already confirmed for morning shift'); },
+                onMatchedOrUnlocked: () => { unlocked = true; }
+            });
+            assert.equal(resMorning.status, 'overridden');
+            assert.equal(resMorning.isOverridden, true);
+            assert.equal(unlocked, true);
+
+            // When afternoon shift begins (14:00 VN), morning override expires -> prompt triggers again
+            const calls = [];
+            const resAfternoon = await promptForActiveShiftEmployee({
+                client: makeClient([morningShift, afternoonShift]),
+                currentEmployeeId: 'admin',
+                now: new Date('2026-12-08T07:00:00Z'), // 14:00 VN
+                overrideStorage,
+                enforce: true,
+                openSwitchModal: (opts) => calls.push(opts)
+            });
+            assert.equal(resAfternoon.status, 'enforced');
+            assert.equal(calls.length, 1);
+            assert.equal(calls[0].targetEmployeeId, 'hung');
+
+            clearShiftSwitchOverride(overrideStorage);
+            assert.equal(mem.size, 0);
+
+            const layoutSrc = fs.readFileSync('./js/components/layout.js', 'utf8');
+            assert.equal(layoutSrc.includes('sortEmployeesForShiftSwitch(employees, options.targetEmployeeId)'), true);
+            assert.equal(layoutSrc.includes('Làm thay ca'), true);
+            assert.equal(layoutSrc.includes('employees.filter(emp => String(emp.id) === String(options.targetEmployeeId))'), false);
+        `);
+    });
 });
