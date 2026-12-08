@@ -22,6 +22,42 @@ div:has(> #ecommerceReconciliationWrapper) { min-width: 0; }
 .recon-table-scroll { overflow-x: auto; margin-bottom: 1rem; }
 .recon-table-scroll table { width: 100%; min-width: 850px; font-size: .85rem; text-align: left; }
 .recon-table-scroll th, .recon-table-scroll td { padding: .8rem .5rem; border-bottom: 1px solid #cbd5e1; overflow-wrap: anywhere; }
+.recon-framed-table { border-collapse: separate !important; border-spacing: 0 8px !important; }
+.recon-framed-table tbody td { border-top: 1.5px solid #cbd5e1 !important; border-bottom: 1.5px solid #cbd5e1 !important; padding: .85rem .7rem; }
+.recon-framed-table tbody td:first-child { border-left: 5px solid #94a3b8 !important; border-top-left-radius: .65rem; border-bottom-left-radius: .65rem; }
+.recon-framed-table tbody td:last-child { border-right: 1.5px solid #cbd5e1 !important; border-top-right-radius: .65rem; border-bottom-right-radius: .65rem; }
+.recon-row-customer_return td { background: #fffbeb; border-color: #fcd34d !important; }
+.recon-row-customer_return td:first-child { border-left-color: #d97706 !important; }
+.recon-row-customer_return td:last-child { border-right-color: #fcd34d !important; }
+.recon-row-failed_delivery td { background: #fef2f2; border-color: #fca5a5 !important; }
+.recon-row-failed_delivery td:first-child { border-left-color: #dc2626 !important; }
+.recon-row-failed_delivery td:last-child { border-right-color: #fca5a5 !important; }
+.recon-row-cancelled td { background: #f8fafc; border-color: #cbd5e1 !important; }
+.recon-row-cancelled td:first-child { border-left-color: #64748b !important; }
+.recon-row-cancelled td:last-child { border-right-color: #cbd5e1 !important; }
+.recon-row-other td { background: #eff6ff; border-color: #93c5fd !important; }
+.recon-row-other td:first-child { border-left-color: #2563eb !important; }
+.recon-row-other td:last-child { border-right-color: #93c5fd !important; }
+.recon-row-received td { background: #ecfdf5 !important; border-color: #6ee7b7 !important; }
+.recon-row-received td:first-child { border-left-color: #059669 !important; }
+.recon-row-received td:last-child { border-right-color: #6ee7b7 !important; }
+.recon-category-bar { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .25rem; align-items: center; }
+.recon-cat-pill { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem !important; font-weight: 700 !important; padding: .38rem .75rem !important; border-radius: 9999px !important; }
+.recon-cat-pill[aria-pressed=true] { box-shadow: 0 0 0 2px #1e293b; }
+.recon-cat-badge { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 800; padding: .2rem .55rem; border-radius: .45rem; border: 1px solid transparent; }
+.recon-cat-customer_return { background: #fef3c7 !important; color: #92400e !important; border-color: #f59e0b !important; }
+.recon-cat-failed_delivery { background: #fee2e2 !important; color: #991b1b !important; border-color: #ef4444 !important; }
+.recon-cat-cancelled { background: #f1f5f9 !important; color: #334155 !important; border-color: #94a3b8 !important; }
+.recon-cat-other { background: #dbeafe !important; color: #1e40af !important; border-color: #60a5fa !important; }
+.recon-cat-dot { width: .55rem; height: .55rem; border-radius: 9999px; display: inline-block; }
+.recon-cat-dot-customer_return { background: #d97706; }
+.recon-cat-dot-failed_delivery { background: #dc2626; }
+.recon-cat-dot-cancelled { background: #64748b; }
+.recon-cat-dot-other { background: #2563eb; }
+.dark .recon-row-customer_return td { background: rgba(120, 53, 15, 0.22); border-color: rgba(217, 119, 6, 0.55) !important; }
+.dark .recon-row-failed_delivery td { background: rgba(127, 29, 29, 0.22); border-color: rgba(220, 38, 38, 0.55) !important; }
+.dark .recon-row-cancelled td { background: rgba(30, 41, 59, 0.45); border-color: rgba(100, 116, 139, 0.55) !important; }
+.dark .recon-row-received td { background: rgba(6, 78, 59, 0.25) !important; border-color: rgba(16, 185, 129, 0.55) !important; }
 .recon-badge { padding: .25rem .4rem; border-radius: .4rem; display: inline-block; }
 .recon-matched { background: #d1fae5; color: #065f46; }
 .recon-review { background: #fef3c7; color: #92400e; }

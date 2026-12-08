@@ -10,6 +10,29 @@ export const FOLLOWUP_LABELS = {
     open: 'Chờ nhận', contacted: 'Đã liên hệ', waiting: 'Chờ phản hồi', resolved: 'Đã nhận hàng'
 };
 
+export const RETURN_CATEGORY_META = {
+    customer_return: { key: 'customer_return', label: 'Đơn khách trả', hint: 'Khách đã nhận rồi gửi trả' },
+    failed_delivery: { key: 'failed_delivery', label: 'Giao thất bại hoàn về', hint: 'Giao không thành công / hoàn kho' },
+    cancelled: { key: 'cancelled', label: 'Đơn hủy', hint: 'Đơn đã hủy trên sàn' },
+    other: { key: 'other', label: 'Hoàn khác', hint: 'Trạng thái khác' }
+};
+
+export function classifyEcommerceReturnCategory(row = {}) {
+    const ship = String(row?.source?.shipping_status || '').toLocaleLowerCase('vi');
+    const market = String(row?.source?.marketplace_status || '').toLocaleLowerCase('vi');
+
+    if (ship.includes('không thành công') || ship.includes('thất bại')) {
+        return RETURN_CATEGORY_META.failed_delivery;
+    }
+    if (ship.includes('hủy') || ship.includes('huỷ')) {
+        return RETURN_CATEGORY_META.cancelled;
+    }
+    if (ship.includes('đã giao') || market.includes('người mua đang trả') || market.includes('trả hàng') || market.includes('chờ bạn xác nhận hàng trả')) {
+        return RETURN_CATEGORY_META.customer_return;
+    }
+    return RETURN_CATEGORY_META.other;
+}
+
 export function isEcommerceReturnReceived(row = {}) {
     return row?.status === 'matched' || row?.followup?.status === 'resolved';
 }
@@ -58,7 +81,7 @@ export function reconcileEcommerceReturns({ sources = [], receipts = [], events 
     });
 }
 
-export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '' } = {}) {
+export function filterReconciliationRows(rows, { search = '', shop = '', status = 'attention', followup = '', category = '' } = {}) {
     const term = search.trim().toLocaleLowerCase('vi');
     return rows.filter(row => {
         let matchesStatus = true;
@@ -71,8 +94,10 @@ export function filterReconciliationRows(rows, { search = '', shop = '', status 
         } else if (status) {
             matchesStatus = row.status === status;
         }
+        const rowCategory = classifyEcommerceReturnCategory(row).key;
         return (!shop || row.source?.shop === shop)
             && matchesStatus
+            && (!category || rowCategory === category)
             && (!followup || (row.followup?.status || 'open') === followup)
             && (!term || [row.tracking_code, row.source?.order_code, ...row.receipts.map(r => r.return_code)].some(v => String(v || '').toLocaleLowerCase('vi').includes(term)));
     });

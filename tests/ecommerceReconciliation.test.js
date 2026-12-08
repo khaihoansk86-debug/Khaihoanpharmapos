@@ -126,21 +126,29 @@ test('reconciliation UI parses Shopee order dates and renders date/shipping/1-cl
     assert.equal(parseShopeeOrderDate('2610314FUR0NXN'), '31/10/2026');
     assert.equal(parseShopeeOrderDate('INVALID'), null);
 
-    const pendingSource = { id: 'n1', tracking_code: 'SPX01', shop: 'shop', order_code: '261202SFG9B9F4' };
-    const tickedSource = { id: 'n2', tracking_code: 'SPX02', shop: 'shop', order_code: '2611221GEKWKQ7' };
+    const pendingSource = { id: 'n1', tracking_code: 'SPX01', shop: 'shop', order_code: '261202SFG9B9F4', shipping_status: 'Đã hủy', marketplace_status: '-' };
+    const tickedSource = { id: 'n2', tracking_code: 'SPX02', shop: 'shop', order_code: '2611221GEKWKQ7', shipping_status: 'Giao hàng không thành công', marketplace_status: 'Người mua đang trả hàng' };
+    const customerReturnSource = { id: 'n3', tracking_code: 'SPX03', shop: 'shop', order_code: '261106K11E8D0J', shipping_status: 'Đã giao', marketplace_status: 'Người mua đang trả hàng' };
     const tickedEvent = { id: 'ev1', sequence: 1, case_key: 'notion:n2', status: 'resolved', actor_name: 'Hùng', created_at: '2026-12-08T03:00:00Z' };
-    const rows = reconcileEcommerceReturns({ sources: [pendingSource, tickedSource], receipts: [], events: [tickedEvent] });
+    const rows = reconcileEcommerceReturns({ sources: [pendingSource, tickedSource, customerReturnSource], receipts: [], events: [tickedEvent] });
+
+    const { classifyEcommerceReturnCategory } = await import('./js/features/pos/ecommerceReconciliationRules.js');
+    assert.equal(classifyEcommerceReturnCategory(rows[0]).key, 'cancelled');
+    assert.equal(classifyEcommerceReturnCategory(rows[1]).key, 'failed_delivery');
+    assert.equal(classifyEcommerceReturnCategory(rows[2]).key, 'customer_return');
 
     assert.equal(isEcommerceReturnReceived(rows[0]), false);
     assert.equal(isEcommerceReturnReceived(rows[1]), true);
-    assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive' }).map(r => r.tracking_code), ['SPX01']);
+    assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive' }).map(r => r.tracking_code), ['SPX01', 'SPX03']);
+    assert.deepEqual(filterReconciliationRows(rows, { status: 'pending_receive', category: 'customer_return' }).map(r => r.tracking_code), ['SPX03']);
     assert.deepEqual(filterReconciliationRows(rows, { status: 'received' }).map(r => r.tracking_code), ['SPX02']);
 
     const uiSrc = fs.readFileSync('./js/features/pos/ecommerceReconciliationUI.js', 'utf8');
     assert.equal(uiSrc.includes('Ngày đặt / Phát hiện'), true);
-    assert.equal(uiSrc.includes('Chiều giao & Trạng thái sàn'), true);
+    assert.equal(uiSrc.includes('Phân loại & Trạng thái sàn'), true);
     assert.equal(uiSrc.includes('data-recon-mark-received'), true);
     assert.equal(uiSrc.includes('data-recon-unmark-received'), true);
+    assert.equal(uiSrc.includes('data-recon-cat-filter'), true);
 
     const invoicesHtml = fs.readFileSync('./pages/invoices.html', 'utf8');
     assert.equal(invoicesHtml.includes('id="btnEcommerceReconciliation"'), false);
