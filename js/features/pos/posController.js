@@ -1129,7 +1129,7 @@ window.updatePOSModeUI = () => {
     });
 
     // Reset all buttons to default classes first
-    const basePillClass = 'whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5';
+    const basePillClass = 'whitespace-nowrap shrink-0 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-[13px] font-bold tracking-normal transition-all flex items-center gap-1.5';
     const inactivePillClass = `${basePillClass} bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200`;
     const buttons = [normalBtn, doseBtn, internalBtn, ecommerceBtn];
     buttons.forEach(btn => {
@@ -1148,12 +1148,12 @@ window.updatePOSModeUI = () => {
         document.getElementById('posInternalTargetTypeRow')?.classList.add('hidden');
         if (paymentButton) {
             paymentButton.classList.remove('hidden');
-            paymentButton.className = 'flex-1 min-h-16 py-3.5 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-black text-lg sm:text-2xl shadow-lg shadow-rose-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group';
+            paymentButton.className = 'flex-1 min-h-12 sm:min-h-14 py-2.5 sm:py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-extrabold text-base sm:text-lg shadow-lg shadow-rose-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group';
             paymentButton.dataset.checkoutWorkflow = 'return';
         }
     } else if (presentation.key === 'dose') {
         if (doseBtn) {
-            doseBtn.className = `${basePillClass} bg-violet-600 text-white shadow-md shadow-violet-500/20`;
+            doseBtn.className = `${basePillClass} bg-violet-600 text-white shadow-sm`;
             doseBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.remove('hidden');
@@ -1166,7 +1166,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else if (presentation.key === 'internal') {
         if (internalBtn) {
-            internalBtn.className = `${basePillClass} bg-amber-600 text-white shadow-md shadow-amber-500/20`;
+            internalBtn.className = `${basePillClass} bg-amber-600 text-white shadow-sm`;
             internalBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1180,7 +1180,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else if (presentation.key === 'ecommerce') {
         if (ecommerceBtn) {
-            ecommerceBtn.className = `${basePillClass} bg-pink-600 text-white shadow-md shadow-pink-500/20`;
+            ecommerceBtn.className = `${basePillClass} bg-pink-600 text-white shadow-sm`;
             ecommerceBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1195,7 +1195,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else {
         if (normalBtn) {
-            normalBtn.className = `${basePillClass} bg-blue-600 text-white shadow-md shadow-blue-500/20`;
+            normalBtn.className = `${basePillClass} bg-blue-600 text-white shadow-sm`;
             normalBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1209,11 +1209,14 @@ window.updatePOSModeUI = () => {
     }
 
     if (paymentButton) {
+        const isNormalMode = presentation.key === 'normal';
+        const ctaHint = isNormalMode ? 'Thanh toán (F10)' : presentation.checkoutHint;
+        const ctaLabel = isNormalMode ? 'THANH TOÁN' : presentation.checkoutLabel;
         const btnText = paymentButton.querySelector('.uppercase');
         const btnLabel = paymentButton.querySelector('.flex');
-        if (btnText) btnText.textContent = presentation.checkoutHint;
+        if (btnText) btnText.textContent = ctaHint;
         if (btnLabel) {
-            btnLabel.innerHTML = `<i class="fa-solid ${presentation.checkoutIcon} text-white/80"></i> ${presentation.checkoutLabel}`;
+            btnLabel.innerHTML = `<i class="fa-solid ${presentation.checkoutIcon} text-white/90"></i> ${ctaLabel}`;
         }
         paymentButton.setAttribute('aria-label', presentation.checkoutHint);
 
@@ -1232,7 +1235,7 @@ window.updatePOSModeUI = () => {
             Object.values(themeClasses).flat().forEach(className => mobilePayBtn.classList.remove(className));
             mobilePayBtn.classList.add(...themeClasses[presentation.key]);
             const mobileLabel = mobilePayBtn.querySelector('[data-mobile-pay-label]');
-            if (mobileLabel) mobileLabel.textContent = presentation.checkoutLabel;
+            if (mobileLabel) mobileLabel.textContent = ctaLabel;
         }
     }
 
