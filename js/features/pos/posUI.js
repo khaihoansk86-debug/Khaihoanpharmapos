@@ -193,6 +193,7 @@ export function renderCart(cart) {
     const emptyCart = document.getElementById('emptyCart');
     const itemCount = document.getElementById('cartItemCount');
     const totalItemsBadge = document.getElementById('totalItemsBadge');
+    const mobileTotalItemsBadge = document.getElementById('mobileTotalItemsBadge');
 
     const returnSection = document.getElementById('returnSection');
     const returnCartBody = document.getElementById('returnCartBody');
@@ -206,6 +207,7 @@ export function renderCart(cart) {
         if (emptyCart) emptyCart.classList.remove('hidden');
         if (itemCount) itemCount.textContent = '0';
         if (totalItemsBadge) totalItemsBadge.textContent = '0 món';
+        if (mobileTotalItemsBadge) mobileTotalItemsBadge.textContent = '0 món';
         if (returnSection) returnSection.classList.add('hidden');
         updateTotals(0);
         return;
@@ -213,6 +215,7 @@ export function renderCart(cart) {
 
     if (itemCount) itemCount.textContent = cart.length;
     if (totalItemsBadge) totalItemsBadge.textContent = `${cart.length} món`;
+    if (mobileTotalItemsBadge) mobileTotalItemsBadge.textContent = `${cart.length} món`;
 
     let subtotal = 0;
     let returnTotal = 0;
@@ -242,7 +245,7 @@ export function renderCart(cart) {
             </div>
         ` : `
             <select onchange="window.selectBatchForItem(${inlineJSString(item.cartId)}, this.value)"
-                    class="mt-1.5 block w-full text-xs font-extrabold bg-amber-50/60 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200/50 dark:border-amber-900/50 rounded-lg px-2.5 py-1.5 outline-none focus:ring-1 focus:ring-amber-500 transition-all cursor-pointer">
+                    class="mt-1.5 block w-full text-base md:text-xs font-extrabold bg-amber-50/60 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200/50 dark:border-amber-900/50 rounded-lg px-2.5 py-2 md:py-1.5 outline-none focus:ring-1 focus:ring-amber-500 transition-all cursor-pointer">
                 ${batchOptions || '<option value="">Chưa có lô</option>'}
             </select>
         `;
@@ -274,19 +277,22 @@ export function renderCart(cart) {
         }
 
         return `
-        <div class="grid grid-cols-12 gap-2 px-4 py-4 items-center border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-all group">
-            <div class="col-span-1 text-center text-base font-black text-slate-400">${index + 1}</div>
+        <div class="flex flex-col gap-2.5 px-3 py-3.5 md:grid md:grid-cols-12 md:gap-2 md:px-4 md:py-4 md:items-center border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-all group">
+            <div class="hidden md:block md:col-span-1 text-center text-base font-black text-slate-400">${index + 1}</div>
             
-            <div class="col-span-5 flex flex-col min-w-0">
-                <div class="flex items-center gap-2">
-                    <span class="font-black text-lg text-slate-800 dark:text-white truncate">${escapeHTML(item.name)}</span>
-                    ${ingBadge}
+            <div class="md:col-span-5 flex flex-col min-w-0">
+                <div class="flex items-start md:items-center justify-between gap-2">
+                    <div class="flex items-start md:items-center gap-2 min-w-0 flex-1">
+                        <span class="md:hidden inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-500 shrink-0 mt-0.5">${index + 1}</span>
+                        <span class="font-black text-base sm:text-lg text-slate-800 dark:text-white leading-snug break-words md:truncate">${escapeHTML(item.name)}</span>
+                        ${ingBadge}
+                    </div>
                     ${deleteBtn}
                 </div>
                 <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
                     ${normalizeProductUnits(item.units || []).map(u => `
-                        <button onclick="window.updateItemUnit(${inlineJSString(item.cartId)}, ${inlineJSString(normalizeUnitName(u.unit_name))})"
-                                class="text-[11px] font-black uppercase px-2 py-1 rounded-md transition-all cursor-pointer border ${
+                        <button type="button" onclick="window.updateItemUnit(${inlineJSString(item.cartId)}, ${inlineJSString(normalizeUnitName(u.unit_name))})"
+                                class="min-h-8 text-xs md:text-[11px] font-black uppercase px-2.5 py-1 rounded-md transition-all cursor-pointer border ${
                                     unitIdentity(u.unit_name) === unitIdentity(item.unit)
                                     ? 'bg-blue-600 text-white border-blue-600 shadow-sm' 
                                     : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
@@ -300,22 +306,26 @@ export function renderCart(cart) {
                 ${returnInfo}
             </div>
 
-            <div class="col-span-2 flex items-center justify-center">
-                <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700">
-                    <button type="button" onclick="window.updateQuantity(${inlineJSString(item.cartId)}, -1)" aria-label="Giảm số lượng ${escapeHTML(item.name)}" class="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-blue-600 transition-colors"><i class="fa-solid fa-minus text-sm"></i></button>
-                    <input type="number" value="${escapeHTML(item.quantity)}"
-                           onchange="window.setItemQuantity(${inlineJSString(item.cartId)}, this.value)"
-                           class="w-14 text-center bg-transparent border-none text-lg font-black p-0 focus:ring-0 text-slate-800 dark:text-white font-mono">
-                    <button type="button" onclick="window.updateQuantity(${inlineJSString(item.cartId)}, 1)" aria-label="Tăng số lượng ${escapeHTML(item.name)}" class="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-blue-600 transition-colors"><i class="fa-solid fa-plus text-sm"></i></button>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100/80 dark:border-slate-800/80 md:contents md:pt-0 md:border-0">
+                <div class="md:col-span-2 flex items-center justify-start md:justify-center">
+                    <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700">
+                        <button type="button" onclick="window.updateQuantity(${inlineJSString(item.cartId)}, -1)" aria-label="Giảm số lượng ${escapeHTML(item.name)}" class="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-blue-600 transition-colors"><i class="fa-solid fa-minus text-sm"></i></button>
+                        <input type="number" inputmode="decimal" value="${escapeHTML(item.quantity)}"
+                               onchange="window.setItemQuantity(${inlineJSString(item.cartId)}, this.value)"
+                               class="w-12 sm:w-14 text-center bg-transparent border-none text-base sm:text-lg font-black p-0 focus:ring-0 text-slate-800 dark:text-white font-mono">
+                        <button type="button" onclick="window.updateQuantity(${inlineJSString(item.cartId)}, 1)" aria-label="Tăng số lượng ${escapeHTML(item.name)}" class="w-11 h-11 flex items-center justify-center text-slate-500 hover:text-blue-600 transition-colors"><i class="fa-solid fa-plus text-sm"></i></button>
+                    </div>
                 </div>
-            </div>
 
-            <div class="col-span-2 text-right font-black text-base text-slate-600 dark:text-slate-350 font-mono">
-                ${priceDisplay}
-            </div>
+                <div class="md:contents flex flex-col items-end text-right min-w-0">
+                    <div class="md:col-span-2 text-right font-bold md:font-black text-xs md:text-base text-slate-500 dark:text-slate-350 font-mono">
+                        <span class="md:hidden">Đơn giá: </span>${priceDisplay}
+                    </div>
 
-            <div class="col-span-2 text-right font-black text-lg ${isReturn ? 'text-rose-600 dark:text-rose-400' : (isIng ? 'text-violet-600 dark:text-violet-400' : 'text-slate-800 dark:text-white')} font-mono">
-                ${totalDisplayHTML}
+                    <div class="md:col-span-2 text-right font-black text-base md:text-lg ${isReturn ? 'text-rose-600 dark:text-rose-400' : (isIng ? 'text-violet-600 dark:text-violet-400' : 'text-slate-800 dark:text-white')} font-mono">
+                        ${totalDisplayHTML}
+                    </div>
+                </div>
             </div>
         </div>`;
     };
@@ -417,7 +427,11 @@ function updateTotals(subtotal) {
     if (discountDisplay) discountDisplay.textContent = vnd(discount);
 
     const totalDisplay = document.getElementById('totalFinalDisplay');
-    if (totalDisplay) totalDisplay.textContent = isInternal ? '-' + vnd(total) : vnd(total);
+    const formattedTotal = isInternal ? '-' + vnd(total) : vnd(total);
+    if (totalDisplay) totalDisplay.textContent = formattedTotal;
+
+    const mobileTotalDisplay = document.getElementById('mobileTotalFinalDisplay');
+    if (mobileTotalDisplay) mobileTotalDisplay.textContent = formattedTotal;
 
     updateChange();
 }

@@ -688,39 +688,39 @@ export function renderAdminHeader(activeTab = 'products') {
 export function renderPOSHeader() {
     const isDark = localStorage.getItem('darkMode') === 'true';
     return `
-    <header class="sticky top-0 z-[100] w-full bg-slate-950/85 dark:bg-slate-950/85 backdrop-blur-md text-white h-14 flex items-center justify-between px-4 border-b border-slate-800/80 transition-all duration-300">
-        <div class="flex items-center gap-3">
+    <header class="sticky top-0 z-[100] w-full bg-slate-950/85 dark:bg-slate-950/85 backdrop-blur-md text-white min-h-14 flex items-center justify-between gap-2 px-2.5 sm:px-4 pt-[env(safe-area-inset-top)] border-b border-slate-800/80 transition-all duration-300">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
             <a href="products.html"
-               class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all"
+               class="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-all"
                title="Về trang quản trị"
                aria-label="Quay về trang quản trị">
 
                 <i class="fa-solid fa-arrow-left"></i>
             </a>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
 
-                <i class="fa-solid fa-house-medical text-blue-400"></i>
+                <i class="fa-solid fa-house-medical text-blue-400 shrink-0"></i>
 
-                <h1 class="font-black text-base text-white uppercase">Khải Hoàn <span class="text-blue-400 text-xs">POS</span></h1>
+                <h1 class="font-black text-sm sm:text-base text-white uppercase truncate">Khải Hoàn <span class="text-blue-400 text-[10px] sm:text-xs">POS</span></h1>
             </div>
         </div>
 
-        <div class="flex items-center gap-4">
-            <a href="products.html" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors" title="Quản trị">
+        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <a href="products.html" class="hidden sm:flex w-9 h-9 shrink-0 items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors" title="Quản trị">
 
                 <i class="fa-solid fa-table-columns text-sm"></i>
             </a>
-            <a href="invoices.html" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors" title="Trả hàng">
+            <a href="invoices.html" class="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors" title="Trả hàng">
 
                 <i class="fa-solid fa-rotate-left text-sm"></i>
             </a>
-            <div id="posActiveShiftContainer" class="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 bg-slate-900/60 border border-slate-800 rounded-lg text-[11px] sm:text-xs font-bold mr-1 sm:mr-2 text-slate-300">
+            <div id="posActiveShiftContainer" class="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 bg-slate-900/60 border border-slate-800 rounded-lg text-[11px] sm:text-xs font-bold text-slate-300 max-w-[92px] sm:max-w-none">
                 <span class="text-slate-500 hidden md:inline">Ca hiện tại:</span>
-                <span class="text-slate-500 inline md:hidden">Ca:</span>
-                <span id="posActiveShiftName" class="text-blue-400">--</span>
+                <span class="text-slate-500 inline md:hidden shrink-0">Ca:</span>
+                <span id="posActiveShiftName" class="text-blue-400 truncate">--</span>
             </div>
-            <span id="posTime" class="text-sm font-bold text-slate-300 tabular-nums"></span>
-            <button data-action="toggle-dark-mode" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors">
+            <span id="posTime" class="hidden sm:inline text-sm font-bold text-slate-300 tabular-nums"></span>
+            <button data-action="toggle-dark-mode" class="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-slate-900/60 text-slate-300 border border-slate-800 hover:text-white hover:bg-slate-800 transition-colors">
 
                 <i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}" id="darkModeIcon"></i>
             </button>

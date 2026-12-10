@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Khải Hoàn POS - Bán hàng</title>
 
     <!-- Tailwind CSS -->
@@ -54,6 +54,15 @@
         body {
             font-family: 'Roboto', sans-serif;
             letter-spacing: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button, a, input, select, textarea {
+            touch-action: manipulation;
+        }
+
+        .safe-bottom-bar {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
         }
 
         .app-surface {
@@ -189,7 +198,7 @@
 </head>
 
 <body
-    class="app-surface text-gray-800 dark:text-slate-200 h-screen flex flex-col overflow-hidden transition-colors duration-300">
+    class="app-surface text-gray-800 dark:text-slate-200 min-h-[100dvh] lg:h-[100dvh] flex flex-col overflow-x-hidden overflow-y-auto lg:overflow-hidden transition-colors duration-300">
 
     <div id="posGlobalErrorNotice" role="alert" aria-live="assertive"
         class="hidden fixed top-3 left-1/2 z-[300] w-[min(94vw,48rem)] -translate-x-1/2 rounded-2xl bg-rose-700 px-5 py-4 text-sm font-bold text-white shadow-2xl"></div>
@@ -198,7 +207,7 @@
     <div id="app-header"></div>
 
     <!-- Main POS Layout -->
-    <main class="flex-1 flex flex-col overflow-hidden p-4 gap-2">
+    <main class="flex-1 flex flex-col overflow-visible lg:overflow-hidden p-2.5 sm:p-4 pb-28 lg:pb-4 gap-2">
         <!-- Cảnh báo thiết bị khác chưa đồng bộ -->
         <div id="otherDevicesWarningArea" class="hidden flex flex-col gap-2 shrink-0"></div>
 
@@ -224,67 +233,67 @@
 
         <!-- Thanh chuyển đổi Chế độ POS: Bán thường vs Bán cắt liều -->
         <div
-            class="relative z-[180] flex flex-col xl:flex-row xl:items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm shrink-0 gap-3 xl:gap-0">
-            <div class="flex gap-2 overflow-x-auto no-scrollbar w-full xl:w-auto pb-1 xl:pb-0">
+            class="relative z-[180] flex flex-col xl:flex-row xl:items-center justify-between bg-white dark:bg-slate-900 px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm shrink-0 gap-2.5 xl:gap-0">
+            <div class="flex gap-2 overflow-x-auto no-scrollbar w-full xl:w-auto pb-0.5 xl:pb-0">
                 <button onclick="window.setPOSMode('normal')" id="posModeNormalBtn"
                     type="button" aria-pressed="true"
-                    class="px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-blue-600 text-white shadow-md shadow-blue-500/20">
+                    class="whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-blue-600 text-white shadow-md shadow-blue-500/20">
                     <i class="fa-solid fa-cart-shopping text-sm"></i> Bán thông thường
                 </button>
                 <button onclick="window.setPOSMode('dose')" id="posModeDoseBtn"
                     type="button" aria-pressed="false"
-                    class="px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
+                    class="whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
                     <i class="fa-solid fa-mortar-pestle text-sm"></i> Xuất thuốc liều
                 </button>
                 <button onclick="window.setPOSMode('internal')" id="posModeInternalBtn"
                     type="button" aria-pressed="false"
-                    class="px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
+                    class="whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
                     <i class="fa-solid fa-people-carry-box text-sm"></i> Xuất nội bộ
                 </button>
                 <button onclick="window.setPOSMode('ecommerce')" id="posModeEcommerceBtn"
                     type="button" aria-pressed="false"
-                    class="px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
+                    class="whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200">
                     <i class="fa-solid fa-globe text-sm"></i> Xuất TMĐT
                 </button>
             </div>
-            <div class="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+            <div class="flex flex-wrap items-center justify-between xl:justify-end gap-2 w-full xl:w-auto">
                 <div id="posActiveShiftContainer"
-                    class="flex items-center gap-2 px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300">
-                    <i class="fa-solid fa-clock text-xs"></i>
-                    <span class="text-[10px] font-black uppercase tracking-widest">Ca hiện tại</span>
-                    <span id="posActiveShiftName" class="text-xs font-black">Chưa có ca phù hợp</span>
+                    class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 min-w-0 flex-1 sm:flex-initial">
+                    <i class="fa-solid fa-clock text-xs shrink-0"></i>
+                    <span class="text-[10px] font-black uppercase tracking-wider sm:tracking-widest shrink-0">Ca:</span>
+                    <span id="posActiveShiftName" class="text-xs font-black truncate">Chưa có ca phù hợp</span>
                 </div>
                 <div id="doseActionsArea" class="hidden flex items-center gap-2 pr-2">
                     <span
                         class="text-xs font-black text-violet-750 dark:text-violet-400 uppercase tracking-widest flex items-center gap-1.5 font-mono">
-                        <span class="w-2.5 h-2.5 rounded-full bg-violet-500 "></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0"></span>
                         Đang ở chế độ xuất thuốc liều
                     </span>
                 </div>
                 <div id="internalActionsArea" class="hidden flex items-center gap-2 pr-2">
                     <span
                         class="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest flex items-center gap-1.5 font-mono">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 "></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
                         Đang ở chế độ xuất tiêu hao nội bộ
                     </span>
                 </div>
-                <div id="ecommerceActionsArea" class="hidden flex items-center gap-2 pr-2">
+                <div id="ecommerceActionsArea" class="hidden flex flex-wrap items-center gap-2 pr-2">
                     <span
                         class="text-xs font-black text-pink-600 dark:text-pink-400 uppercase tracking-widest flex items-center gap-1.5 font-mono">
-                        <span class="w-2.5 h-2.5 rounded-full bg-pink-500 "></span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0"></span>
                         Đang ở chế độ Thương Mại Điện Tử
                     </span>
                     <select id="posEcommercePlatform"
-                        class="ml-2 px-3 py-1.5 text-xs font-bold rounded-lg border border-pink-200 dark:border-pink-800 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-300 outline-none focus:ring-2 focus:ring-pink-500">
+                        class="px-3 py-1.5 text-base sm:text-xs font-bold rounded-lg border border-pink-200 dark:border-pink-800 bg-pink-50 dark:bg-pink-900/20 text-pink-700 dark:text-pink-300 outline-none focus:ring-2 focus:ring-pink-500">
                         <option value="Shopee">Shopee</option>
                         <option value="Ngoại sàn">Ngoại sàn</option>
                     </select>
                 </div>
                 <div id="posCheckoutLog" class="relative z-[300]">
-                    <button type="button" onclick="window.toggleCheckoutLog()" class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 hover:border-emerald-400 transition-colors" title="Nhật ký tính tiền">
+                    <button type="button" onclick="window.toggleCheckoutLog()" class="min-h-10 flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 hover:border-emerald-400 transition-colors" title="Nhật ký tính tiền">
                         <i class="fa-solid fa-receipt text-emerald-600"></i><span>Log</span><span id="posCheckoutLogCount" class="min-w-5 px-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] text-center">0</span><i id="posCheckoutLogChevron" class="fa-solid fa-chevron-down text-[9px]"></i>
                     </button>
-                    <div id="posCheckoutLogBody" class="hidden absolute right-0 top-full mt-2 z-[500] w-80 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-3">
+                    <div id="posCheckoutLogBody" class="hidden fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-auto mt-2 z-[500] sm:w-80 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-3">
                         <div class="flex items-center justify-between mb-2"><span class="text-xs font-black text-slate-700 dark:text-slate-200">Đơn đã tính</span><span id="posCheckoutLogHint" class="text-[10px] font-bold text-slate-400">Chưa có đơn</span></div>
                         <div id="posCheckoutLogList" class="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
                         <div class="flex justify-end pt-2"><button type="button" onclick="window.clearCheckoutLog()" class="text-[10px] font-black uppercase text-rose-500 hover:text-rose-700">Xóa log</button></div>
@@ -295,27 +304,27 @@
 
         <!-- Top Bar: Search, Tabs & Customer -->
         <div
-            class="relative z-[90] flex flex-col xl:flex-row xl:items-center gap-2 w-full shrink-0 bg-white dark:bg-slate-900 p-1.5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800">
+            class="relative z-[90] flex flex-col xl:flex-row xl:items-center gap-2 w-full shrink-0 bg-white dark:bg-slate-900 p-2 sm:p-1.5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800">
             <!-- Thanh Tìm kiếm Sản phẩm (Rộng rãi, dễ nhìn) -->
             <div class="relative w-full xl:w-[28rem] shrink-0 flex items-center z-[100]">
                 <i
-                    class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base"></i>
+                    class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base pointer-events-none"></i>
                 <label for="posSearchInput" class="sr-only">Tìm mặt hàng hoặc quét mã vạch</label>
                 <input type="text" id="posSearchInput" aria-describedby="posSearchHelp" placeholder="Tìm hàng hóa (F2)..." autocomplete="off"
-                    class="w-full pl-11 pr-[160px] py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl text-base focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-bold">
-                <button onclick="window.openCustomItemModal(document.getElementById('posSearchInput').value)"
-                    class="absolute right-[44px] top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-xs font-bold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-3 py-1.5 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors whitespace-nowrap"
+                    class="w-full pl-10 sm:pl-11 pr-[124px] sm:pr-[160px] py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl text-base focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-bold">
+                <button type="button" onclick="window.openCustomItemModal(document.getElementById('posSearchInput').value)"
+                    class="absolute right-[44px] top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-xs font-bold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2.5 sm:px-3 py-1.5 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors whitespace-nowrap"
                     title="Thêm hàng ngoài danh mục">
-                    <i class="fa-solid fa-box-open"></i> Bán ngoài DM
+                    <i class="fa-solid fa-box-open"></i> <span class="hidden sm:inline">Bán ngoài DM</span><span class="sm:hidden">Ngoài DM</span>
                 </button>
                 <button type="button" onclick="window.focusBarcodeScanner()" aria-label="Quét mã vạch bằng máy quét"
-                    class="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-11 min-h-11 text-blue-500 p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors" title="Quét mã vạch">
+                    class="absolute right-1 top-1/2 -translate-y-1/2 min-w-10 min-h-10 sm:min-w-11 sm:min-h-11 flex items-center justify-center text-blue-500 p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors" title="Quét mã vạch">
                     <i class="fa-solid fa-barcode text-sm"></i>
                 </button>
                 <span id="posSearchHelp" class="sr-only">Đặt con trỏ tại đây rồi quét mã; mã hàng sẽ được thêm khi máy quét gửi Enter.</span>
                 <!-- Suggestions dropdown (Rộng rãi hơn) -->
                 <div id="posSearchSuggestions"
-                    class="absolute top-full left-0 w-full xl:w-[36rem] mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl hidden max-h-[30rem] overflow-y-auto z-[120]">
+                    class="absolute top-full left-0 w-full xl:w-[36rem] mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl hidden max-h-[60dvh] sm:max-h-[30rem] overflow-y-auto z-[120]">
                 </div>
             </div>
 
@@ -323,7 +332,7 @@
 
             <!-- Order Tabs -->
             <div id="posTabsContainer"
-                class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 w-full xl:w-auto px-2">
+                class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 w-full xl:w-auto px-0.5 sm:px-2">
                 <!-- Tabs will be injected here via JS -->
             </div>
 
@@ -331,29 +340,31 @@
 
             <!-- Customer Info -->
             <div id="customerInfoWrapper" class="flex items-center gap-2 w-full xl:w-auto shrink-0">
-                <div class="relative w-full xl:w-64 group">
+                <div class="w-full xl:w-64">
                     <div id="customerFieldLabel"
                         class="mb-1 text-[10px] font-black uppercase tracking-widest text-slate-400">Khách hàng</div>
-                    <i id="customerFieldIcon"
-                        class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors text-sm"></i>
-                    <input type="text" id="customerInfo" placeholder="SĐT hoặc tên khách..."
-                        class="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl text-base focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-bold placeholder:text-slate-400">
-                    <button id="customerQuickAddBtn" onclick="window.openQuickCustomerModal()"
-                        class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-blue-600 bg-blue-50 dark:bg-blue-900/30 rounded-lg hover:bg-blue-100 transition-colors"
-                        title="Thêm khách hàng">
-                        <i class="fa-solid fa-plus text-xs"></i>
-                    </button>
-                    <!-- Dropdown gợi ý khách hàng -->
-                    <div id="customerSuggestions"
-                        class="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl hidden max-h-60 overflow-y-auto z-[120]">
+                    <div class="relative group">
+                        <i id="customerFieldIcon"
+                            class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors text-sm pointer-events-none"></i>
+                        <input type="text" id="customerInfo" placeholder="SĐT hoặc tên khách..."
+                            class="w-full pl-10 pr-12 py-2.5 bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl text-base focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-bold placeholder:text-slate-400">
+                        <button type="button" id="customerQuickAddBtn" onclick="window.openQuickCustomerModal()"
+                            class="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-blue-600 bg-blue-50 dark:bg-blue-900/30 rounded-lg hover:bg-blue-100 transition-colors"
+                            title="Thêm khách hàng" aria-label="Thêm khách hàng mới">
+                            <i class="fa-solid fa-plus text-xs"></i>
+                        </button>
+                        <!-- Dropdown gợi ý khách hàng -->
+                        <div id="customerSuggestions"
+                            class="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl hidden max-h-60 overflow-y-auto z-[120]">
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden gap-4 mt-1 pb-10 lg:pb-0">
+        <div class="flex-1 flex flex-col lg:flex-row overflow-visible lg:overflow-hidden gap-3 sm:gap-4 mt-0.5 sm:mt-1 pb-2 lg:pb-0">
             <!-- Cột Trái: Tìm kiếm & Giỏ hàng (70%) -->
-            <section class="flex-1 flex flex-col gap-4 overflow-visible lg:overflow-hidden min-h-[500px] lg:min-h-0">
+            <section class="flex-1 flex flex-col gap-3 sm:gap-4 overflow-visible lg:overflow-hidden min-h-[260px] lg:min-h-0">
                 <div id="posEditModeBanner"
                     class="hidden bg-amber-600 text-white rounded-2xl shadow-lg shadow-amber-500/20 border border-amber-500 px-5 py-4 flex items-center justify-between gap-4">
                     <div class="flex items-center gap-3 min-w-0">
@@ -384,8 +395,8 @@
                 <!-- Danh sách hàng đã chọn -->
                 <div class="flex-1 section-card rounded-2xl overflow-hidden flex flex-col">
                     <div
-                        class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/30 dark:bg-slate-800/20">
-                        <h3 class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                        class="px-3 sm:px-4 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/30 dark:bg-slate-800/20">
+                        <h3 class="font-bold text-sm sm:text-base text-slate-700 dark:text-slate-300 flex items-center gap-2">
                             <i class="fa-solid fa-cart-shopping text-blue-600"></i> Danh sách mặt hàng (<span
                                 id="cartItemCount">0</span>)
                         </h3>
@@ -395,12 +406,12 @@
                         </button>
                     </div>
 
-                    <!-- Bọc cuộn ngang cho Giỏ hàng trên Mobile -->
-                    <div class="flex-1 overflow-x-auto flex flex-col">
-                        <div class="min-w-[600px] h-full flex flex-col">
+                    <!-- Giỏ hàng responsive: card dọc trên mobile/iPhone, bảng 12 cột trên desktop -->
+                    <div class="flex-1 overflow-x-hidden md:overflow-x-auto flex flex-col">
+                        <div class="w-full md:min-w-[600px] h-full flex flex-col">
                             <!-- Table Header -->
                             <div
-                                class="grid grid-cols-12 gap-2 px-6 py-3 bg-slate-50/30 dark:bg-slate-800/20 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 shrink-0">
+                                class="hidden md:grid grid-cols-12 gap-2 px-6 py-3 bg-slate-50/30 dark:bg-slate-800/20 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 shrink-0">
                                 <div class="col-span-1 text-center">#</div>
                                 <div class="col-span-5">Tên hàng / Đơn vị</div>
                                 <div class="col-span-2 text-center">Số lượng</div>
@@ -410,11 +421,11 @@
 
                             <!-- Cart Body (Scrollable) -->
                             <div id="cartBody"
-                                class="flex-1 overflow-y-auto custom-scrollbar p-2 min-h-[200px] lg:min-h-0">
+                                class="flex-1 overflow-y-auto custom-scrollbar p-1.5 sm:p-2 min-h-[180px] lg:min-h-0">
                                 <!-- Empty State -->
-                                <div id="emptyCart" class="h-full flex flex-col items-center justify-center opacity-40">
-                                    <i class="fa-solid fa-shopping-basket text-7xl mb-4"></i>
-                                    <p class="font-medium">Chưa có sản phẩm nào</p>
+                                <div id="emptyCart" class="h-full py-8 flex flex-col items-center justify-center opacity-40">
+                                    <i class="fa-solid fa-shopping-basket text-5xl sm:text-7xl mb-3 sm:mb-4"></i>
+                                    <p class="font-medium text-sm sm:text-base">Chưa có sản phẩm nào</p>
                                 </div>
                             </div>
 
@@ -433,14 +444,14 @@
 
                     <!-- Trợ lý AI Tư vấn Bán hàng (Đã chuyển sang bên trái) -->
                     <div id="aiAssistant"
-                        class="border-t border-slate-100 dark:border-slate-800 p-4 bg-gradient-to-r from-blue-50/50 to-indigo-50/50 dark:from-slate-900/50 dark:to-slate-950/50 backdrop-blur-md relative overflow-hidden group">
+                        class="border-t border-slate-100 dark:border-slate-800 p-3 sm:p-4 bg-gradient-to-r from-blue-50/50 to-indigo-50/50 dark:from-slate-900/50 dark:to-slate-950/50 backdrop-blur-md relative overflow-hidden group">
                         <!-- Nút Thu gọn/Mở rộng -->
-                        <button data-action="toggle-ai"
-                            class="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-blue-500 transition-all z-20">
+                        <button data-action="toggle-ai" aria-label="Thu gọn hoặc mở rộng Trợ lý AI"
+                            class="absolute top-3 right-3 sm:top-4 sm:right-4 w-8 h-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-blue-500 transition-all z-20">
                             <i class="fa-solid fa-chevron-down transition-transform duration-300" id="aiToggleIcon"></i>
                         </button>
 
-                        <div class="flex items-center gap-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 pr-10 sm:pr-8">
                             <div class="flex items-center gap-3 shrink-0">
                                 <div
                                     class="w-9 h-9 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/40 relative">
@@ -496,14 +507,14 @@
             </section>
 
             <!-- Cột Phải: Thông tin Thanh toán (30%) -->
-            <aside class="w-full lg:w-96 flex flex-col gap-4 shrink-0">
+            <aside id="posCheckoutAside" class="w-full lg:w-96 flex flex-col gap-4 shrink-0 scroll-mt-16">
 
 
                 <!-- Tổng kết & Thanh toán (Thiết kế cao cấp) -->
                 <div class="flex-1 section-card rounded-2xl flex flex-col overflow-hidden">
                     <!-- Màn hình hiển thị tiền lớn (Thiết kế cao cấp, chữ lớn) -->
                     <div
-                        class="p-6 bg-slate-900 dark:bg-slate-950 text-white relative overflow-hidden rounded-t-2xl shadow-inner">
+                        class="p-4 sm:p-6 bg-slate-900 dark:bg-slate-950 text-white relative overflow-hidden rounded-t-2xl shadow-inner">
                         <div class="absolute top-0 right-0 p-2 opacity-5">
                             <i class="fa-solid fa-receipt text-7xl rotate-12"></i>
                         </div>
@@ -514,26 +525,26 @@
                                 <span id="totalItemsBadge"
                                     class="bg-blue-600 text-xs px-2.5 py-1 rounded-full font-bold">0 món</span>
                             </div>
-                            <div class="text-5xl font-black text-yellow-400 tracking-tight font-mono"
+                            <div class="text-3xl sm:text-5xl font-black text-yellow-400 tracking-tight font-mono break-all"
                                 id="totalFinalDisplay">0</div>
                         </div>
                     </div>
 
-                    <div class="p-5 flex-1 space-y-6 overflow-y-auto custom-scrollbar">
+                    <div class="p-4 sm:p-5 flex-1 space-y-4 sm:space-y-6 overflow-y-auto custom-scrollbar">
                         <!-- Chi tiết tiền hàng -->
-                        <div class="space-y-4">
-                            <div class="flex items-center justify-between text-base">
+                        <div class="space-y-3 sm:space-y-4">
+                            <div class="flex items-center justify-between text-sm sm:text-base gap-2">
                                 <span class="text-slate-500 dark:text-slate-400 font-bold">Tổng tiền hàng</span>
                                 <span id="subtotal"
-                                    class="text-lg font-black text-slate-800 dark:text-slate-100 font-mono">0</span>
+                                    class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 font-mono">0</span>
                             </div>
-                            <div id="discountInputRow" class="flex items-center justify-between text-base gap-4">
+                            <div id="discountInputRow" class="flex flex-wrap items-center justify-between text-sm sm:text-base gap-2 sm:gap-4">
                                 <span class="text-slate-500 dark:text-slate-400 font-bold">Giảm giá</span>
-                                <div class="flex items-center gap-3">
-                                    <input type="number" id="discountAmount" value="0" min="0"
-                                        class="w-32 px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-right text-base font-extrabold text-red-500 outline-none focus:ring-4 focus:ring-red-500/10 transition-all font-mono">
+                                <div class="flex items-center gap-2 sm:gap-3">
+                                    <input type="number" inputmode="numeric" id="discountAmount" value="0" min="0"
+                                        class="w-28 sm:w-32 px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-right text-base font-extrabold text-red-500 outline-none focus:ring-4 focus:ring-red-500/10 transition-all font-mono">
                                     <span id="discount"
-                                        class="font-black text-lg text-red-500 min-w-16 text-right font-mono">0</span>
+                                        class="font-black text-base sm:text-lg text-red-500 min-w-14 sm:min-w-16 text-right font-mono">0</span>
                                 </div>
                             </div>
                         </div>
@@ -552,50 +563,50 @@
                         </div>
 
                         <!-- Phần Tiền khách đưa -->
-                        <div id="cashReceivedArea" class="pt-2">
+                        <div id="cashReceivedArea" class="pt-1 sm:pt-2">
                             <label
-                                class="block text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-3">Tiền
+                                class="block text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2.5 sm:mb-3">Tiền
                                 khách đưa (F8)</label>
                             <div class="grid grid-cols-2 gap-2 mb-3">
                                 <button type="button" id="posPaymentCashBtn"
-                                    class="payment-method-btn px-3 py-2 rounded-xl text-xs font-black bg-blue-600 text-white shadow-sm">
+                                    class="min-h-11 payment-method-btn px-3 py-2.5 rounded-xl text-xs font-black bg-blue-600 text-white shadow-sm">
                                     <i class="fa-solid fa-money-bill-wave mr-1"></i> Tiền mặt
                                 </button>
                                 <button type="button" id="posPaymentBankBtn"
-                                    class="payment-method-btn px-3 py-2 rounded-xl text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                    class="min-h-11 payment-method-btn px-3 py-2.5 rounded-xl text-xs font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                                     <i class="fa-solid fa-building-columns mr-1"></i> Chuyển khoản
                                 </button>
                             </div>
                             <div id="cashInputGroup">
-                                <div class="relative mb-4 group">
-                                    <input type="number" id="amountReceived" value="0"
-                                        class="w-full pl-28 pr-4 py-4 bg-slate-50 dark:bg-slate-800/50 border-2 border-slate-200 dark:border-slate-800 rounded-2xl text-3xl font-black text-blue-600 dark:text-blue-400 text-right focus:border-blue-500 hover:border-slate-400 transition-all outline-none font-mono focus:ring-4 focus:ring-blue-500/10 shadow-inner">
+                                <div class="relative mb-3 sm:mb-4 group">
+                                    <input type="number" inputmode="numeric" id="amountReceived" value="0"
+                                        class="w-full pl-20 sm:pl-28 pr-3 sm:pr-4 py-3 sm:py-4 bg-slate-50 dark:bg-slate-800/50 border-2 border-slate-200 dark:border-slate-800 rounded-2xl text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 text-right focus:border-blue-500 hover:border-slate-400 transition-all outline-none font-mono focus:ring-4 focus:ring-blue-500/10 shadow-inner">
                                     <span id="amountReceivedLabel"
-                                        class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-xs font-black uppercase tracking-wider group-focus-within:text-blue-500 transition-colors pointer-events-none">Tiền
+                                        class="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-[11px] sm:text-xs font-black uppercase tracking-wider group-focus-within:text-blue-500 transition-colors pointer-events-none">Tiền
                                         mặt</span>
                                 </div>
     
                                 <!-- Nút chọn nhanh mệnh giá -->
-                                <div class="grid grid-cols-5 gap-1.5 mb-4">
-                                    <button data-quick-cash="50000"
-                                        class="py-2.5 text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">50k</button>
-                                    <button data-quick-cash="100000"
-                                        class="py-2.5 text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">100k</button>
-                                    <button data-quick-cash="200000"
-                                        class="py-2.5 text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">200k</button>
-                                    <button data-quick-cash="500000"
-                                        class="py-2.5 text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">500k</button>
-                                    <button data-quick-cash="exact"
-                                        class="py-2.5 text-xs font-black bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-xl border border-emerald-200/50 dark:border-emerald-800/50 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-all active:scale-95 shadow-sm">Đủ</button>
+                                <div class="grid grid-cols-3 sm:grid-cols-5 gap-2 sm:gap-1.5 mb-3 sm:mb-4">
+                                    <button type="button" data-quick-cash="50000"
+                                        class="min-h-11 py-2.5 text-sm sm:text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">50k</button>
+                                    <button type="button" data-quick-cash="100000"
+                                        class="min-h-11 py-2.5 text-sm sm:text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">100k</button>
+                                    <button type="button" data-quick-cash="200000"
+                                        class="min-h-11 py-2.5 text-sm sm:text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">200k</button>
+                                    <button type="button" data-quick-cash="500000"
+                                        class="min-h-11 py-2.5 text-sm sm:text-xs font-black bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/50 dark:border-slate-700/50 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all active:scale-95 shadow-sm">500k</button>
+                                    <button type="button" data-quick-cash="exact"
+                                        class="col-span-2 sm:col-span-1 min-h-11 py-2.5 text-sm sm:text-xs font-black bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-xl border border-emerald-200/50 dark:border-emerald-800/50 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-all active:scale-95 shadow-sm">Đủ</button>
                                 </div>
     
                                 <!-- Tiền thừa -->
                                 <div
-                                    class="flex items-center justify-between p-4 bg-emerald-50/20 dark:bg-emerald-950/10 rounded-2xl border border-emerald-100/30 dark:border-emerald-800/20">
+                                    class="flex items-center justify-between p-3.5 sm:p-4 bg-emerald-50/20 dark:bg-emerald-950/10 rounded-2xl border border-emerald-100/30 dark:border-emerald-800/20 gap-2">
                                     <span class="text-sm font-black text-slate-500 dark:text-slate-400">Tiền thừa trả
                                         khách:</span>
                                     <span id="changeAmount"
-                                        class="font-black text-2xl text-emerald-600 dark:text-emerald-400 font-mono">0</span>
+                                        class="font-black text-xl sm:text-2xl text-emerald-600 dark:text-emerald-400 font-mono">0</span>
                                 </div>
                             </div>
                         </div>
@@ -621,7 +632,7 @@
                         </div>
 
                         <!-- Ghi chú -->
-                        <div class="pt-2">
+                        <div class="pt-1 sm:pt-2">
                             <div class="flex items-center gap-2 mb-2 text-slate-400">
                                 <i class="fa-solid fa-pen-to-square text-xs"></i>
                                 <span class="text-xs font-black uppercase tracking-widest">Ghi chú đơn hàng</span>
@@ -633,16 +644,16 @@
 
                     <!-- Footer Buttons -->
                     <div
-                        class="p-5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex gap-3">
+                        class="p-4 sm:p-5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex gap-3">
                         <button onclick="window.processPayment()"
                             type="button" aria-label="Bán thông thường (F10)"
-                            class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-2xl shadow-lg shadow-blue-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group">
+                            class="flex-1 min-h-16 py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-lg sm:text-2xl shadow-lg shadow-blue-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group">
                             <div
                                 class="absolute inset-0 bg-gradient-to-r from-blue-400/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000">
                             </div>
-                            <span class="text-xs uppercase font-bold opacity-75 mb-0.5 tracking-wider">Bán thông thường
+                            <span class="text-[11px] sm:text-xs uppercase font-bold opacity-75 mb-0.5 tracking-wider">Bán thông thường
                                 (F10)</span>
-                            <div class="flex items-center gap-2 text-2xl">
+                            <div class="flex items-center gap-2 text-lg sm:text-2xl">
                                 <i class="fa-solid fa-cart-shopping text-white/80"></i> BÁN THÔNG THƯỜNG
                             </div>
                         </button>
@@ -651,6 +662,26 @@
             </aside>
         </div>
     </main>
+
+    <!-- Sticky Bottom Checkout Bar on Mobile/iPhone (< lg) -->
+    <div id="mobileCheckoutBar"
+        class="fixed bottom-0 inset-x-0 z-[160] lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.25)] px-3 pt-2.5 safe-bottom-bar flex items-center justify-between gap-2">
+        <button type="button" onclick="window.scrollToPOSCheckout()" class="text-left min-w-0 flex-1 py-1">
+            <div class="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span>Tổng tiền</span>
+                <span id="mobileTotalItemsBadge" class="px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px]">0 món</span>
+            </div>
+            <div id="mobileTotalFinalDisplay" class="text-xl font-black text-blue-600 dark:text-yellow-400 font-mono truncate">0đ</div>
+        </button>
+        <button type="button" onclick="window.scrollToPOSCheckout()"
+            class="min-h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black whitespace-nowrap shrink-0 flex items-center gap-1.5 active:scale-95 transition-transform">
+            <i class="fa-solid fa-calculator"></i><span>Thu tiền</span>
+        </button>
+        <button id="mobileQuickPayBtn" type="button" onclick="window.triggerCheckoutFromMobile()"
+            class="min-h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-blue-500/30 whitespace-nowrap shrink-0 flex items-center gap-1.5 active:scale-95 transition-all">
+            <i class="fa-solid fa-check"></i><span data-mobile-pay-label>Thanh toán</span>
+        </button>
+    </div>
 
     <div id="posDraftRecoveryToast" role="status" aria-live="polite" class="hidden"></div>
 
@@ -729,20 +760,20 @@
 
     <!-- Modal Cấu hình phím nhanh -->
     <div id="quickProductModal"
-        class="hidden fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
-            <div class="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        class="hidden fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90dvh] overflow-hidden flex flex-col">
+            <div class="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                 <div>
-                    <h3 class="text-xl font-black text-slate-800 dark:text-white">Cấu hình bán nhanh</h3>
+                    <h3 class="text-lg sm:text-xl font-black text-slate-800 dark:text-white">Cấu hình bán nhanh</h3>
                     <p class="text-xs text-slate-500">Ghim mặt hàng và gán F2–F7 hoặc F9 để thêm ngay vào hóa đơn</p>
                 </div>
                 <button onclick="document.getElementById('quickProductModal').classList.add('hidden')"
-                    class="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    class="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
                     <i class="fa-solid fa-xmark text-xl"></i>
                 </button>
             </div>
 
-            <div class="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6">
+            <div class="flex-1 p-4 sm:p-6 overflow-y-auto custom-scrollbar space-y-5 sm:space-y-6">
                 <!-- Tìm kiếm để thêm -->
                 <div>
                     <label for="qpSearchInput" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Tìm sản
@@ -751,7 +782,7 @@
                         <i
                             class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
                         <input type="text" id="qpSearchInput" placeholder="Nhập tên hoặc mã hàng..."
-                            class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all">
+                            class="w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl text-base sm:text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all">
                         <div id="qpSearchResults"
                             class="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl hidden max-h-60 overflow-y-auto z-[110]">
                         </div>
@@ -762,7 +793,7 @@
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Nút và
                         phím bán nhanh</label>
-                    <div id="pinnedProductsList" class="grid grid-cols-2 gap-3">
+                    <div id="pinnedProductsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <!-- Sẽ render bằng JS -->
                     </div>
                 </div>
@@ -804,24 +835,24 @@
                 </button>
             </div>
 
-            <form id="quickCustomerForm" class="p-6 space-y-4">
+            <form id="quickCustomerForm" class="p-4 sm:p-6 space-y-4">
                 <div>
                     <label for="qc_phone" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Số điện
                         thoại <span class="text-red-500">*</span></label>
-                    <input type="text" id="qc_phone" required placeholder="Nhập số điện thoại..."
-                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all font-bold">
+                    <input type="text" inputmode="tel" id="qc_phone" required placeholder="Nhập số điện thoại..."
+                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-base sm:text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all font-bold">
                 </div>
                 <div>
                     <label for="qc_name" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Tên khách
                         hàng <span class="text-red-500">*</span></label>
                     <input type="text" id="qc_name" required placeholder="Nhập tên đầy đủ..."
-                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all font-bold">
+                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-base sm:text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all font-bold">
                 </div>
                 <div>
                     <label for="qc_note" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Ghi
                         chú</label>
                     <textarea id="qc_note" rows="2" placeholder="Ghi chú thêm (nếu có)..."
-                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"></textarea>
+                        class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-base sm:text-sm focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"></textarea>
                 </div>
 
                 <div class="pt-4 flex gap-3">
@@ -874,18 +905,14 @@
         </div>
     </div>
 
-        </div>
-    </div>
-    </div>
-
     <!-- Modal QR Chuyển Khoản (Draggable & Non-blocking) -->
-    <div id="qrPaymentModal" class="hidden fixed inset-0 z-[200] pointer-events-none flex items-center justify-center p-4">
+    <div id="qrPaymentModal" class="hidden fixed inset-0 z-[200] pointer-events-none flex items-center justify-center p-3 sm:p-4">
         
-        <div id="qrModalWindow" class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col relative z-10 pointer-events-auto animate-in zoom-in-95 duration-200" style="position: absolute; transform: translate(0, 0);">
+        <div id="qrModalWindow" class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-[calc(100vw-1.5rem)] sm:max-w-sm max-h-[90dvh] overflow-y-auto flex flex-col relative z-10 pointer-events-auto animate-in zoom-in-95 duration-200" style="position: absolute; transform: translate(0, 0);">
             <!-- Header (Drag Handle) -->
-            <div id="qrModalHeader" class="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center justify-between text-white rounded-t-3xl cursor-move select-none" title="Kéo để di chuyển">
+            <div id="qrModalHeader" class="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 flex items-center justify-between text-white rounded-t-3xl md:cursor-move select-none" title="Kéo để di chuyển">
                 <div>
-                    <h3 class="text-lg font-black uppercase tracking-wider">Quét mã thanh toán</h3>
+                    <h3 class="text-base sm:text-lg font-black uppercase tracking-wider">Quét mã thanh toán</h3>
                     <p class="text-xs text-blue-100 font-medium">Đơn hàng <span id="qrModalOrderCode" class="font-bold font-mono"></span></p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -899,8 +926,8 @@
             </div>
             
             <!-- QR Area -->
-            <div class="p-6 flex flex-col items-center bg-slate-50 dark:bg-slate-800/50">
-                <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative w-64 h-64 flex items-center justify-center">
+            <div class="p-4 sm:p-6 flex flex-col items-center bg-slate-50 dark:bg-slate-800/50">
+                <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 relative w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center">
                     <img id="qrModalImage" src="" alt="QR Code" class="w-full h-full object-contain hidden pointer-events-none">
                     
                     <div id="qrModalLoading" class="absolute inset-0 flex flex-col items-center justify-center bg-white/90 rounded-2xl z-10">
@@ -939,8 +966,8 @@
     </div>
 
     <!-- Modal Hàng Bán 1 Lần / Ngoài DM -->
-    <div id="customItemModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] hidden items-center justify-center opacity-0 transition-opacity duration-300">
-        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-300 border border-slate-200 dark:border-slate-800">
+    <div id="customItemModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] hidden items-center justify-center p-3 sm:p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl shadow-2xl transform scale-95 transition-transform duration-300 border border-slate-200 dark:border-slate-800">
             <!-- Header -->
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
                 <div>
@@ -955,15 +982,15 @@
             </div>
             
             <!-- Body -->
-            <div class="p-5 space-y-4">
+            <div class="p-4 sm:p-5 space-y-4">
                 <div>
                     <label for="customItemName" class="block text-xs font-black uppercase tracking-wider text-slate-500 mb-1.5">Tên mặt hàng <span class="text-red-500">*</span></label>
-                    <input type="text" id="customItemName" class="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="VD: Khẩu trang lẻ, Phí gói quà...">
+                    <input type="text" id="customItemName" class="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-base sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="VD: Khẩu trang lẻ, Phí gói quà...">
                 </div>
                 
                 <div>
                     <label for="customItemPrice" class="block text-xs font-black uppercase tracking-wider text-slate-500 mb-1.5">Đơn giá bán <span class="text-red-500">*</span></label>
-                    <input type="number" id="customItemPrice" onkeydown="if(event.key === 'Enter') window.submitCustomItem()" class="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold font-mono text-slate-800 dark:text-white focus:outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="0" min="0">
+                    <input type="number" inputmode="numeric" id="customItemPrice" onkeydown="if(event.key === 'Enter') window.submitCustomItem()" class="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-base sm:text-sm font-bold font-mono text-slate-800 dark:text-white focus:outline-none focus:ring-4 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="0" min="0">
                 </div>
                 
                 <div>
@@ -974,7 +1001,7 @@
                         <button onclick="window.setCustomUnit('Hộp', this)" class="custom-unit-btn px-4 py-2 rounded-xl text-sm font-bold border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">Hộp</button>
                         <button onclick="window.setCustomUnit('Lọ', this)" class="custom-unit-btn px-4 py-2 rounded-xl text-sm font-bold border-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">Lọ</button>
                         <div class="relative flex-1 min-w-[180px] flex gap-2">
-                            <input type="text" id="customItemUnit" list="unitCatalogOptions" value="Viên" class="min-w-0 flex-1 w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="Khác..." onfocus="window.clearCustomUnitSelection()" onkeydown="if(event.key === 'Enter') window.submitCustomItem()">
+                            <input type="text" id="customItemUnit" list="unitCatalogOptions" value="Viên" class="min-w-0 flex-1 w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-white focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 transition-all placeholder:font-normal placeholder:text-slate-400" placeholder="Khác..." onfocus="window.clearCustomUnitSelection()" onkeydown="if(event.key === 'Enter') window.submitCustomItem()">
                             <button type="button" data-add-unit-catalog data-unit-target="customItemUnit" aria-label="Thêm đơn vị mới" title="Thêm đơn vị mới dùng cho lần sau" class="shrink-0 w-11 rounded-xl border border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 font-black">+</button>
                         </div>
                     </div>
@@ -996,7 +1023,7 @@
 
 
     <!-- Nút nổi (Floating Widget) khi thu nhỏ QR -->
-    <button type="button" id="qrFloatingBtn" aria-label="Mở lại mã QR thanh toán" onclick="window.restoreQrModal()" class="hidden fixed bottom-6 left-6 z-[150] bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-2xl shadow-blue-500/50 px-5 py-3 cursor-pointer flex items-center gap-3 transition-transform hover:scale-105 active:scale-95 border-2 border-white/20 animate-bounce">
+    <button type="button" id="qrFloatingBtn" aria-label="Mở lại mã QR thanh toán" onclick="window.restoreQrModal()" class="hidden fixed bottom-20 lg:bottom-6 left-4 lg:left-6 z-[170] bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-2xl shadow-blue-500/50 px-4 sm:px-5 py-2.5 sm:py-3 cursor-pointer flex items-center gap-2.5 sm:gap-3 transition-transform hover:scale-105 active:scale-95 border-2 border-white/20 animate-bounce">
         <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
             <i class="fa-solid fa-qrcode text-lg"></i>
         </div>

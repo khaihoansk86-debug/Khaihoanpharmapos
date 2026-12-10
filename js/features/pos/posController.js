@@ -1004,11 +1004,11 @@ function renderQuickActions() {
             const shortcut = findQuickSaleKey(quickSaleShortcuts, `product:${id}`);
             html += `
                 <div class="flex items-center shrink-0 group">
-                    <button onclick="window.selectProduct(${inlinePosJSString(product.product_code)})" class="px-5 py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-l-2xl border border-blue-100 dark:border-blue-800/50 font-black text-base hover:bg-blue-100 transition-all whitespace-nowrap active:scale-95 shadow-sm">
+                    <button onclick="window.selectProduct(${inlinePosJSString(product.product_code)})" class="px-3.5 sm:px-5 py-2 sm:py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-l-2xl border border-blue-100 dark:border-blue-800/50 font-black text-sm sm:text-base hover:bg-blue-100 transition-all whitespace-nowrap active:scale-95 shadow-sm">
                         ${shortcut ? `<span class="mr-1 rounded-md bg-blue-600 px-1.5 py-0.5 text-[10px] text-white">${escapePosHtml(shortcut)}</span>` : ''}
                         ${escapePosHtml(product.name)}
                     </button>
-                    <button onclick="window.removePinnedProduct(${inlinePosJSString(id)})" class="px-3 py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-400/50 hover:text-red-500 rounded-r-2xl border-t border-b border-r border-blue-100 dark:border-blue-800/50 transition-all" title="Bỏ ghim">
+                    <button onclick="window.removePinnedProduct(${inlinePosJSString(id)})" class="px-2.5 sm:px-3 py-2 sm:py-2.5 bg-blue-50 dark:bg-blue-900/20 text-blue-400/50 hover:text-red-500 rounded-r-2xl border-t border-b border-r border-blue-100 dark:border-blue-800/50 transition-all" title="Bỏ ghim">
                         <i class="fa-solid fa-xmark text-xs"></i>
                     </button>
                 </div>
@@ -1022,7 +1022,7 @@ function renderQuickActions() {
         if (!shortcut) return;
         html += `
             <button onclick="window.addQuickDose(${price})"
-                class="shrink-0 px-5 py-2.5 bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300 rounded-2xl border border-violet-200 dark:border-violet-800/50 font-black text-base hover:bg-violet-100 transition-all whitespace-nowrap active:scale-95 shadow-sm">
+                class="shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300 rounded-2xl border border-violet-200 dark:border-violet-800/50 font-black text-sm sm:text-base hover:bg-violet-100 transition-all whitespace-nowrap active:scale-95 shadow-sm">
                 <span class="mr-1 rounded-md bg-violet-600 px-1.5 py-0.5 text-[10px] text-white">${escapePosHtml(shortcut)}</span>
                 Thuốc liều ${price / 1000}k
             </button>
@@ -1030,7 +1030,7 @@ function renderQuickActions() {
     });
 
     html += `
-        <button onclick="window.openQuickProductModal()" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-2xl border border-slate-200 dark:border-slate-700 font-bold text-base hover:bg-slate-200 transition-all whitespace-nowrap active:scale-95 shadow-sm">
+        <button onclick="window.openQuickProductModal()" class="px-3.5 sm:px-5 py-2 sm:py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-2xl border border-slate-200 dark:border-slate-700 font-bold text-sm sm:text-base hover:bg-slate-200 transition-all whitespace-nowrap active:scale-95 shadow-sm">
             <i class="fa-solid fa-gear mr-1"></i> Tùy chọn
         </button>
     `;
@@ -1129,10 +1129,12 @@ window.updatePOSModeUI = () => {
     });
 
     // Reset all buttons to default classes first
+    const basePillClass = 'whitespace-nowrap shrink-0 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5';
+    const inactivePillClass = `${basePillClass} bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200`;
     const buttons = [normalBtn, doseBtn, internalBtn, ecommerceBtn];
     buttons.forEach(btn => {
         if (btn) {
-            btn.className = 'px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200';
+            btn.className = inactivePillClass;
             btn.setAttribute('aria-pressed', 'false');
         }
     });
@@ -1146,12 +1148,12 @@ window.updatePOSModeUI = () => {
         document.getElementById('posInternalTargetTypeRow')?.classList.add('hidden');
         if (paymentButton) {
             paymentButton.classList.remove('hidden');
-            paymentButton.className = 'flex-1 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-black text-2xl shadow-lg shadow-rose-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group';
+            paymentButton.className = 'flex-1 min-h-16 py-3.5 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-black text-lg sm:text-2xl shadow-lg shadow-rose-500/30 transition-all flex flex-col items-center justify-center relative overflow-hidden group';
             paymentButton.dataset.checkoutWorkflow = 'return';
         }
     } else if (presentation.key === 'dose') {
         if (doseBtn) {
-            doseBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-violet-600 text-white shadow-md shadow-violet-500/20';
+            doseBtn.className = `${basePillClass} bg-violet-600 text-white shadow-md shadow-violet-500/20`;
             doseBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.remove('hidden');
@@ -1164,7 +1166,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else if (presentation.key === 'internal') {
         if (internalBtn) {
-            internalBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-amber-600 text-white shadow-md shadow-amber-500/20';
+            internalBtn.className = `${basePillClass} bg-amber-600 text-white shadow-md shadow-amber-500/20`;
             internalBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1178,7 +1180,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else if (presentation.key === 'ecommerce') {
         if (ecommerceBtn) {
-            ecommerceBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-pink-600 text-white shadow-md shadow-pink-500/20';
+            ecommerceBtn.className = `${basePillClass} bg-pink-600 text-white shadow-md shadow-pink-500/20`;
             ecommerceBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1193,7 +1195,7 @@ window.updatePOSModeUI = () => {
         discountInputRow?.classList.add('hidden');
     } else {
         if (normalBtn) {
-            normalBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-blue-600 text-white shadow-md shadow-blue-500/20';
+            normalBtn.className = `${basePillClass} bg-blue-600 text-white shadow-md shadow-blue-500/20`;
             normalBtn.setAttribute('aria-pressed', 'true');
         }
         doseActionsArea?.classList.add('hidden');
@@ -1224,6 +1226,14 @@ window.updatePOSModeUI = () => {
         };
         Object.values(themeClasses).flat().forEach(className => paymentButton.classList.remove(className));
         paymentButton.classList.add(...themeClasses[presentation.key]);
+
+        const mobilePayBtn = document.getElementById('mobileQuickPayBtn');
+        if (mobilePayBtn) {
+            Object.values(themeClasses).flat().forEach(className => mobilePayBtn.classList.remove(className));
+            mobilePayBtn.classList.add(...themeClasses[presentation.key]);
+            const mobileLabel = mobilePayBtn.querySelector('[data-mobile-pay-label]');
+            if (mobileLabel) mobileLabel.textContent = presentation.checkoutLabel;
+        }
     }
 
     renderQuickActions();
@@ -3644,6 +3654,20 @@ window.refreshQrCode = () => {
     window.openQrModal();
 };
 
+window.scrollToPOSCheckout = () => {
+    const aside = document.getElementById('posCheckoutAside');
+    aside?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.triggerCheckoutFromMobile = () => {
+    const mainPayBtn = document.querySelector('#posCheckoutAside [onclick="window.processPayment()"]');
+    if (mainPayBtn && !mainPayBtn.disabled) {
+        mainPayBtn.click();
+    } else if (!mainPayBtn && window.processPayment) {
+        window.processPayment();
+    }
+};
+
 // --- DRAG AND DROP CHO QR MODAL ---
 function setupQrModalDrag() {
     const header = document.getElementById('qrModalHeader');
@@ -3654,6 +3678,7 @@ function setupQrModalDrag() {
     let startX, startY, initialX, initialY;
     
     header.addEventListener('mousedown', (e) => {
+        if (window.innerWidth < 768) return;
         isDragging = true;
         
         // Bắt đầu kéo, đánh dấu đã từng kéo
