@@ -5,8 +5,8 @@ try {
 } catch {}
 import { getVietnamDateKey, getVietnamDayRange } from '../rules/stocktakeReportRules.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://iejgtdcdzababydaqjef.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_AjGRJy05OUTeqEJxvhy8eg_Rck3CpU1';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://supa-pharmapos.khaihoanderma.com';
+const SUPABASE_KEY = process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2ODYzMjM2LCJleHAiOjIxMTIyMjMyMzZ9.kPdVdFIDFPQbM8osv_X_y_CNOmo3xAVu4k73TIm7qWc';
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 export async function getExpiringBatches(days = 90) {

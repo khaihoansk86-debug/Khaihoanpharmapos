@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khai-hoan-pos-v44';
+const CACHE_NAME = 'khai-hoan-pos-v45';
 
 const CORE_ASSETS_TO_CACHE = [
     '/',
@@ -72,6 +72,7 @@ self.addEventListener('fetch', event => {
         event.request.method !== 'GET'
         || requestUrl.pathname.startsWith('/api/')
         || event.request.url.includes('supabase.co')
+        || event.request.url.includes('supa-pharmapos.khaihoanderma.com')
     ) {
         return;
     }

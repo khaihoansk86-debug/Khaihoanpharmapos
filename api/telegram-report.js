@@ -4,8 +4,8 @@
 import { buildTelegramEcommerceCostView } from '../js/features/reports/telegramEcommerceCostViewRules.js';
 import { normalizeUnitName, unitIdentity } from '../js/core/unitCatalog.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://iejgtdcdzababydaqjef.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_AjGRJy05OUTeqEJxvhy8eg_Rck3CpU1';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://supa-pharmapos.khaihoanderma.com';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2ODYzMjM2LCJleHAiOjIxMTIyMjMyMzZ9.kPdVdFIDFPQbM8osv_X_y_CNOmo3xAVu4k73TIm7qWc';
 
 function sendJson(res, status, data) {
   res.writeHead(status, {

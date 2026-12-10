@@ -16,8 +16,8 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 // Giá trị này được Vercel inject lúc build (nếu dùng framework).
 // Với static HTML deploy, để trực tiếp ở đây — anon key của Supabase
 // được thiết kế để public, bảo mật nằm ở Row Level Security (RLS).
-const SUPABASE_URL      = 'https://iejgtdcdzababydaqjef.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_AjGRJy05OUTeqEJxvhy8eg_Rck3CpU1';
+const SUPABASE_URL      = 'https://supa-pharmapos.khaihoanderma.com';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2ODYzMjM2LCJleHAiOjIxMTIyMjMyMzZ9.kPdVdFIDFPQbM8osv_X_y_CNOmo3xAVu4k73TIm7qWc';
 
 let supabaseClient = null;
 

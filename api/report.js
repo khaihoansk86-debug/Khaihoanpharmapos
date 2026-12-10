@@ -4,9 +4,9 @@
 // Bảo mật: Truyền token qua Authorization Header (Bearer) hoặc URL param (?token=)
 // -----------------------------------------------------------------------------
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://iejgtdcdzababydaqjef.supabase.co';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://supa-pharmapos.khaihoanderma.com';
 // Ưu tiên sử dụng service_role key nếu có để bỏ qua RLS, ngược lại dùng anon key
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'sb_publishable_AjGRJy05OUTeqEJxvhy8eg_Rck3CpU1';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk2ODYzMjM2LCJleHAiOjIxMTIyMjMyMzZ9.kPdVdFIDFPQbM8osv_X_y_CNOmo3xAVu4k73TIm7qWc';
 
 // Helper lấy khoảng thời gian ngày hôm nay (00:00:00 - 23:59:59) theo múi giờ Việt Nam (UTC+7)
 function getTodayRangeInVN() {
