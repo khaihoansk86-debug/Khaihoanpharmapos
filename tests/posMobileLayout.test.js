@@ -32,6 +32,8 @@ describe('POS iPhone & mobile responsive layout', () => {
     test('provides a sticky mobile checkout summary bar and iOS-friendly numeric inputs', () => {
         expect(posHtml).toContain('id="mobileCheckoutBar"');
         expect(posHtml).toContain('id="posCheckoutAside"');
+        expect(posHtml).toContain('id="posAsideCheckoutFooter"');
+        expect(posHtml).toContain('hidden lg:flex p-3.5 sm:p-4');
         expect(posHtml).toContain('id="amountReceived"');
         expect(posHtml).toContain('inputmode="numeric"');
         expect(posController).toContain('window.scrollToPOSCheckout');
